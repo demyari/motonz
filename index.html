@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MotoNZ — Minimal Digital Gauge Navigation</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Fonts: Inter & JetBrains Mono (Tabular Gauge Numerals) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            oled: '#000000',
+            surface: '#0A0A0C',
+            gauge: '#111216',
+            rim: '#1E2028',
+            emeraldMoto: '#10B981',
+            amberMoto: '#F59E0B',
+            cyanMoto: '#06B6D4',
+            redMoto: '#EF4444'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      background-color: #000000;
+      color: #F9FAFB;
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #050507;
+      z-index: 1;
+    }
+
+    /* Ultra-clean Leaflet controls */
+    .leaflet-control-attribution {
+      background: rgba(0, 0, 0, 0.75) !important;
+      color: #52525B !important;
+      font-size: 9px !important;
+      border-top-left-radius: 8px;
+      padding: 2px 6px !important;
+    }
+    .leaflet-control-attribution a { color: #71717A !important; }
+
+    /* Glove-friendly thick range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: #1E2028;
+      height: 10px;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -8px;
+      background-color: #F59E0B;
+      height: 26px;
+      width: 26px;
+      border-radius: 999px;
+      border: 3px solid #000000;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+    }
+
+    /* Subtle breathing dot for pure OLED sleep */
+    @keyframes oledDotPulse {
+      0%, 100% { opacity: 0.14; transform: scale(0.9); }
+      50% { opacity: 0.7; transform: scale(1.2); }
+    }
+    .oled-breathe {
+      animation: oledDotPulse 3.2s ease-in-out infinite;
+    }
+
+    /* Rider GPS beacon */
+    @keyframes beaconPulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 18px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .rider-beacon {
+      animation: beaconPulse 1.8s infinite;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="relative h-screen w-screen overflow-hidden bg-oled text-white font-sans">
+
+  <!-- FULLSCREEN MAP -->
+  <div id="map"></div>
+
+  <!-- ===================================================================== -->
+  <!-- PURE #000000 OLED BLACKOUT OVERLAY (ONLY A TINY BREATHING DOT)        -->
+  <!-- Tap anywhere to wake; auto-wakes on wake-threshold, hazard, or brake  -->
+  <!-- ===================================================================== -->
+  <div id="oledOverlay"
+       onclick="peekScreenWake()"
+       class="fixed inset-0 z-50 bg-oled pointer-events-none opacity-0 transition-opacity duration-500 flex flex-col items-center justify-center select-none">
+
+    <!-- Single Minimal Breathing Dot -->
+    <div class="w-3 h-3 rounded-full bg-amberMoto oled-breathe"></div>
+
+    <!-- Ultra-subtle simulation test triggers at very bottom edge so rider can test Brake/Wake while blacked out -->
+    <div class="fixed bottom-5 flex items-center gap-3 pointer-events-auto opacity-35 hover:opacity-100 transition"
+         onclick="event.stopPropagation()">
+      <button onclick="triggerImuBrakeTest()"
+              title="Simulate Braking Deceleration"
+              class="min-h-[52px] px-5 rounded-2xl bg-neutral-950 border border-neutral-900 text-amberMoto font-mono font-bold text-xs flex items-center gap-2">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M9 9h6v6H9z"/>
+        </svg>
+        <span>0 KM/H</span>
+      </button>
+      <button onclick="toggleAutoDim()"
+              title="Disable Auto-Dim"
+              class="min-h-[52px] px-5 rounded-2xl bg-neutral-950 border border-neutral-900 text-cyanMoto font-mono font-bold text-xs flex items-center gap-2">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+        </svg>
+        <span>ON</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP COCKPIT BAR: GLOVE-FRIENDLY (>=52PX) ICON CONTROLS & AUTO-DIM     -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-0 inset-x-0 z-30 p-3 pointer-events-none flex flex-col gap-2.5">
+    <div class="max-w-5xl mx-auto w-full flex items-center justify-between gap-2">
+
+      <!-- Left: Route Drawer Button + Compact Telemetry Pill -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="drawerToggleBtn"
+                onclick="toggleRouteDrawer()"
+                aria-label="Route Drawer"
+                class="min-h-[54px] min-w-[54px] px-4 rounded-2xl bg-surface/95 backdrop-blur-md border-2 border-rim hover:border-emeraldMoto flex items-center gap-2.5 shadow-2xl transition active:scale-95">
+          <!-- Motorcycle / Gauge Icon -->
+          <svg class="w-6 h-6 text-emeraldMoto" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 6h2l3 7.5M5.5 17.5L9 11h5l2 3.5H9"/>
+          </svg>
+          <span id="topRouteKm" class="font-mono font-extrabold text-sm sm:text-base tabular text-white">-- km</span>
+        </button>
+
+        <!-- Offline LINZ Cache Status Pill (1-Tap Modal) -->
+        <button onclick="toggleOfflineModal()"
+                title="Offline LINZ Packs"
+                class="min-h-[54px] px-3.5 rounded-2xl bg-surface/95 backdrop-blur-md border-2 border-rim hover:border-cyanMoto flex items-center gap-2 shadow-2xl transition active:scale-95">
+          <svg id="offlineIcon" class="w-5 h-5 text-cyanMoto" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/>
+          </svg>
+          <span id="offlineCountBadge" class="font-mono font-bold text-xs tabular text-cyanMoto">1/3</span>
+        </button>
+      </div>
+
+      <!-- Right: Prominent 1-Tap AUTO-DIM Toggle + Wake Lead Pill + Basemap + Settings -->
+      <div class="pointer-events-auto flex items-center gap-2">
+
+        <!-- PROMINENT 1-TAP AUTO-DIM ON/OFF BUTTON -->
+        <button id="autoDimBtn"
+                onclick="toggleAutoDim()"
+                title="Toggle Auto-Dim Battery Saver"
+                class="min-h-[54px] px-4 rounded-2xl border-2 flex items-center gap-2 font-mono font-extrabold text-xs sm:text-sm shadow-2xl transition active:scale-95 bg-amberMoto/15 border-amberMoto text-amberMoto">
+          <!-- Moon / Sun Icon -->
+          <svg id="autoDimSvg" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+          </svg>
+          <span id="autoDimLabel" class="tabular">DIM</span>
+        </button>
+
+        <!-- WAKE BEFORE TURN QUICK SELECTOR PILL (Opens/Cycles 300m | 600m | 1.0k | 1.5k | 15s) -->
+        <button id="wakePillBtn"
+                onclick="toggleWakePopover()"
+                title="Wake Lead Threshold"
+                class="min-h-[54px] px-3.5 rounded-2xl bg-surface/95 backdrop-blur-md border-2 border-rim hover:border-amberMoto flex items-center gap-1.5 font-mono font-extrabold text-xs sm:text-sm text-white shadow-2xl transition active:scale-95">
+          <svg class="w-4 h-4 text-amberMoto shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          <span id="wakeThresholdPillText" class="tabular">600m</span>
+        </button>
+
+        <!-- 1-Tap Basemap Toggle (OLED Dark <-> LINZ Topo50) -->
+        <button id="basemapToggleBtn"
+                onclick="cycleBasemap()"
+                title="Toggle OLED Dark / LINZ Topo50"
+                class="min-h-[54px] min-w-[54px] px-3.5 rounded-2xl bg-surface/95 backdrop-blur-md border-2 border-rim hover:border-emeraldMoto flex items-center justify-center gap-1.5 font-mono font-bold text-xs shadow-2xl transition active:scale-95">
+          <svg class="w-5 h-5 text-emeraldMoto" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>
+            <line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>
+          </svg>
+          <span id="basemapLabel" class="hidden sm:inline text-gray-200">OLED</span>
+        </button>
+
+        <!-- Minimal LINZ Key / Sensor Sheet Button -->
+        <button onclick="toggleSettingsSheet()"
+                aria-label="Settings"
+                class="min-h-[54px] min-w-[54px] rounded-2xl bg-surface/95 backdrop-blur-md border-2 border-rim hover:border-gray-500 flex items-center justify-center text-gray-300 shadow-2xl transition active:scale-95">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- WAKE BEFORE TURN POPOVER BAR (300m | 600m | 1.0km | 1.5km | 15s)    -->
+    <!-- =================================================================== -->
+    <div id="wakePopover"
+         class="hidden pointer-events-auto max-w-md ml-auto mr-0 bg-surface/95 backdrop-blur-xl border-2 border-rim rounded-2xl p-2 shadow-2xl">
+      <div class="grid grid-cols-5 gap-1.5">
+        <button onclick="selectWakeOption('300m')" id="wakeOpt_300m" class="min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-gauge text-gray-300 border border-rim">300m</button>
+        <button onclick="selectWakeOption('600m')" id="wakeOpt_600m" class="min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-amberMoto text-oled border border-amberMoto">600m</button>
+        <button onclick="selectWakeOption('1.0km')" id="wakeOpt_1.0km" class="min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-gauge text-gray-300 border border-rim">1.0k</button>
+        <button onclick="selectWakeOption('1.5km')" id="wakeOpt_1.5km" class="min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-gauge text-gray-300 border border-rim">1.5k</button>
+        <button onclick="selectWakeOption('15s')" id="wakeOpt_15s" class="min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-gauge text-cyanMoto border border-rim">15s</button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- DIGITAL MOTORCYCLE GAUGE HUD (PURE ICONS + TABULAR NUMBERS)         -->
+    <!-- =================================================================== -->
+    <div id="digitalGaugeHud"
+         class="hidden pointer-events-auto max-w-2xl mx-auto w-full bg-oled/95 backdrop-blur-xl border-2 border-rim rounded-3xl shadow-2xl p-4 transition-all duration-300">
+
+      <div class="flex items-center justify-between gap-4">
+        <!-- Giant Turn / Hazard / Fuel Direction Vector -->
+        <div id="gaugeIconBox"
+             class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-emeraldMoto/15 border-2 border-emeraldMoto flex items-center justify-center shrink-0 text-emeraldMoto">
+          <svg id="gaugeTurnSvg" class="w-12 h-12 sm:w-14 sm:h-14" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+          </svg>
+        </div>
+
+        <!-- Primary Distance Countdown + Short Highway/Road Code -->
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2.5">
+            <span id="gaugeCountdown" class="font-mono font-extrabold text-4xl sm:text-5xl tabular tracking-tight text-white">550m</span>
+            <!-- Visual-Only Status/Hazard Chip -->
+            <span id="gaugeEventChip" class="px-2.5 py-1 rounded-xl font-mono font-extrabold text-xs bg-emeraldMoto/20 text-emeraldMoto border border-emeraldMoto/40">
+              SH25
+            </span>
+          </div>
+
+          <!-- Segmented Fuel Gauge Bar + Next Fuel Distance -->
+          <div class="mt-3 flex items-center gap-3">
+            <div class="flex items-center gap-1.5 text-amberMoto font-mono font-bold text-xs tabular shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21h12M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16M15 10h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3"/>
+              </svg>
+              <span id="gaugeRangeLeft">148k</span>
+            </div>
+
+            <div class="flex-1 h-3 bg-gauge rounded-full overflow-hidden border border-rim p-0.5">
+              <div id="gaugeFuelFill" class="h-full bg-amberMoto rounded-full transition-all duration-300" style="width: 82%;"></div>
+            </div>
+
+            <span id="gaugeNextPumpDist" class="font-mono font-bold text-xs tabular text-cyanMoto shrink-0">⛽ 42k</span>
+          </div>
+        </div>
+
+        <!-- Right Digital Speedometer + Stop Ride Button -->
+        <div class="flex items-center gap-3 pl-3 border-l-2 border-rim shrink-0">
+          <div class="text-right">
+            <div id="gaugeSpeed" class="font-mono font-extrabold text-4xl sm:text-5xl tabular leading-none text-white">90</div>
+            <div class="font-mono font-bold text-[10px] tracking-widest text-gray-500 mt-1">KM/H</div>
+          </div>
+
+          <button onclick="stopNavigationMode()"
+                  aria-label="Stop Navigation"
+                  class="min-h-[54px] min-w-[54px] rounded-2xl bg-redMoto/15 hover:bg-redMoto/30 border-2 border-redMoto/40 text-redMoto flex items-center justify-center transition active:scale-95">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- COMPACT ICON-FIRST ROUTE & FUEL DRAWER (ZERO WORDY PARAGRAPHS)        -->
+  <!-- ===================================================================== -->
+  <aside id="routeDrawer"
+         class="fixed top-20 left-3 right-3 sm:left-4 sm:right-auto sm:w-[390px] max-h-[calc(100vh-6rem)] z-20 bg-surface/95 backdrop-blur-2xl border-2 border-rim rounded-3xl shadow-2xl overflow-y-auto no-scrollbar p-4 space-y-3.5">
+
+    <!-- 1-Tap NZ Moto Route Presets (Icon + Code Badges) -->
+    <div class="grid grid-cols-3 gap-2">
+      <button onclick="selectPreset('coromandel')" id="preset_coromandel"
+              class="min-h-[56px] p-2.5 rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <span class="font-mono font-extrabold text-xs text-emeraldMoto">CORO</span>
+        <span class="font-mono text-[10px] text-gray-300 tabular">RUN → COR</span>
+      </button>
+
+      <button onclick="selectPreset('rimutaka')" id="preset_rimutaka"
+              class="min-h-[56px] p-2.5 rounded-2xl border-2 border-rim bg-gauge hover:border-gray-600 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <span class="font-mono font-extrabold text-xs text-white">SH2</span>
+        <span class="font-mono text-[10px] text-gray-400 tabular">WLG → PAH</span>
+      </button>
+
+      <button onclick="selectPreset('arthurs')" id="preset_arthurs"
+              class="min-h-[56px] p-2.5 rounded-2xl border-2 border-rim bg-gauge hover:border-gray-600 flex flex-col items-center justify-center gap-0.5 transition active:scale-95">
+        <span class="font-mono font-extrabold text-xs text-white">SH73</span>
+        <span class="font-mono text-[10px] text-gray-400 tabular">CHC → ARP</span>
+      </button>
+    </div>
+
+    <!-- Minimal Start / End Inputs -->
+    <div class="space-y-2">
+      <div class="relative flex items-center bg-oled border-2 border-rim focus-within:border-emeraldMoto rounded-2xl px-3 min-h-[52px]">
+        <span class="w-3 h-3 rounded-full bg-emeraldMoto mr-2.5 shrink-0"></span>
+        <input id="originInput" type="text" value="Runciman"
+               onkeydown="if(event.key==='Enter') geocodeNz('start')"
+               class="w-full bg-transparent font-semibold text-sm text-white focus:outline-none" />
+        <button onclick="useLiveGpsOrigin()" title="GPS Origin"
+                class="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-400 hover:text-emeraldMoto">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+          </svg>
+        </button>
+        <div id="originDropdown" class="hidden absolute left-0 right-0 top-14 bg-surface border-2 border-rim rounded-2xl shadow-2xl z-40 overflow-hidden"></div>
+      </div>
+
+      <div class="relative flex items-center bg-oled border-2 border-rim focus-within:border-amberMoto rounded-2xl px-3 min-h-[52px]">
+        <span class="w-3 h-3 rounded-sm bg-amberMoto mr-2.5 shrink-0"></span>
+        <input id="destInput" type="text" value="Coromandel"
+               onkeydown="if(event.key==='Enter') geocodeNz('end')"
+               class="w-full bg-transparent font-semibold text-sm text-white focus:outline-none" />
+        <button onclick="geocodeNz('end')" title="Search"
+                class="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-400 hover:text-amberMoto">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/>
+          </svg>
+        </button>
+        <div id="destDropdown" class="hidden absolute left-0 right-0 top-14 bg-surface border-2 border-rim rounded-2xl shadow-2xl z-40 overflow-hidden"></div>
+      </div>
+    </div>
+
+    <!-- 3 Large Glove-Friendly Road Costing Icon Toggles (>=56px) -->
+    <!-- 1: Avoid Gravel | 2: Avoid Motorways/SH1 | 3: Prefer Twisty Curves -->
+    <div class="grid grid-cols-3 gap-2">
+      <!-- No Gravel -->
+      <button id="btnNoGravel" onclick="toggleRoadFilter('avoidGravel')"
+              class="min-h-[60px] rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto flex flex-col items-center justify-center gap-1 transition active:scale-95">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="7" cy="17" r="1.5"/><circle cx="12" cy="15" r="1.5"/><circle cx="17" cy="18" r="1.5"/>
+          <path stroke-linecap="round" d="M4 20L20 4"/>
+        </svg>
+        <span class="font-mono font-extrabold text-[10px] tracking-wider">NO GRVL</span>
+      </button>
+
+      <!-- No Motorway / SH1 -->
+      <button id="btnNoHwy" onclick="toggleRoadFilter('avoidHighways')"
+              class="min-h-[60px] rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto flex flex-col items-center justify-center gap-1 transition active:scale-95">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" d="M9 3L7 21M15 3l2 18M4 20L20 4"/>
+        </svg>
+        <span class="font-mono font-extrabold text-[10px] tracking-wider">NO M-WAY</span>
+      </button>
+
+      <!-- Prefer Twisty / Curves -->
+      <button id="btnTwisty" onclick="toggleRoadFilter('preferTwisty')"
+              class="min-h-[60px] rounded-2xl border-2 border-cyanMoto bg-cyanMoto/15 text-cyanMoto flex flex-col items-center justify-center gap-1 transition active:scale-95">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 21c-4-3-4-6 0-9s4-6 0-9"/>
+        </svg>
+        <span class="font-mono font-extrabold text-[10px] tracking-wider">TWISTY</span>
+      </button>
+    </div>
+
+    <!-- Visual Fuel Range Gauge + Smart Fuel Filters (24/7 + Octane 91/95/98) -->
+    <div class="bg-oled border-2 border-rim rounded-2xl p-3.5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 text-amberMoto">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 21h12M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16M15 10h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3"/>
+          </svg>
+          <span id="rangeValueText" class="font-mono font-extrabold text-xl tabular text-white">165 km</span>
+        </div>
+
+        <!-- Reserve Trigger Readout -->
+        <span id="reserveTriggerBadge" class="px-2.5 py-1 rounded-xl bg-amberMoto/15 border border-amberMoto/30 font-mono font-bold text-xs tabular text-amberMoto">
+          ⛽ @ 132k
+        </span>
+      </div>
+
+      <!-- Glove Slider 80 - 350 km -->
+      <input id="rangeSlider" type="range" min="80" max="350" step="5" value="165"
+             oninput="updateFuelRangePreview(this.value)"
+             onchange="computeRoute()"
+             class="w-full" />
+
+      <!-- Smart Fuel Filter Pills: 24/7 Pay-at-Pump + Octane 91 / 95 / 98 -->
+      <div class="grid grid-cols-4 gap-1.5 pt-1">
+        <button id="btnFuel247" onclick="toggleFuel247()"
+                class="min-h-[52px] rounded-xl border-2 border-cyanMoto bg-cyanMoto/15 text-cyanMoto font-mono font-extrabold text-xs tabular transition active:scale-95">
+          24/7
+        </button>
+        <button id="btnOct91" onclick="setOctane(91)"
+                class="min-h-[52px] rounded-xl border-2 border-rim bg-gauge text-gray-400 font-mono font-extrabold text-xs tabular transition active:scale-95">
+          91
+        </button>
+        <button id="btnOct95" onclick="setOctane(95)"
+                class="min-h-[52px] rounded-xl border-2 border-amberMoto bg-amberMoto text-oled font-mono font-extrabold text-xs tabular transition active:scale-95">
+          95
+        </button>
+        <button id="btnOct98" onclick="setOctane(98)"
+                class="min-h-[52px] rounded-xl border-2 border-rim bg-gauge text-gray-400 font-mono font-extrabold text-xs tabular transition active:scale-95">
+          98
+        </button>
+      </div>
+    </div>
+
+    <!-- Crisp Tabular Telemetry Strip (Distance | ETA | Fuel Stops | Hazards) -->
+    <div class="grid grid-cols-4 gap-1.5 bg-oled border-2 border-rim rounded-2xl p-2.5 text-center font-mono">
+      <div>
+        <div class="text-[10px] text-gray-500">DIST</div>
+        <div id="statKm" class="font-extrabold text-sm tabular text-white">--</div>
+      </div>
+      <div class="border-l border-rim">
+        <div class="text-[10px] text-gray-500">TIME</div>
+        <div id="statTime" class="font-extrabold text-sm tabular text-white">--</div>
+      </div>
+      <div class="border-l border-rim">
+        <div class="text-[10px] text-gray-500">FUEL</div>
+        <div id="statStops" class="font-extrabold text-sm tabular text-amberMoto">0</div>
+      </div>
+      <div class="border-l border-rim">
+        <div class="text-[10px] text-gray-500">NZTA</div>
+        <div id="statHazards" class="font-extrabold text-sm tabular text-redMoto">0</div>
+      </div>
+    </div>
+
+    <!-- Primary Launch Buttons (>=56px) -->
+    <div class="grid grid-cols-2 gap-2.5">
+      <button onclick="startRideSimulation()"
+              class="min-h-[56px] rounded-2xl bg-emeraldMoto hover:bg-emerald-400 text-oled font-mono font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emeraldMoto/25 transition active:scale-95">
+        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span>SIM</span>
+      </button>
+
+      <button onclick="startLiveGpsNavigation()"
+              class="min-h-[56px] rounded-2xl bg-gauge hover:bg-rim border-2 border-rim text-white font-mono font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-95">
+        <svg class="w-5 h-5 text-cyanMoto" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+        </svg>
+        <span>GPS</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- INTERACTIVE SIMULATOR DECK (PLAY/PAUSE, SPEED, IMU BRAKE TEST, SCRUB) -->
+  <!-- ===================================================================== -->
+  <div id="simDeck"
+       class="hidden fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[580px] z-30 bg-surface/95 backdrop-blur-2xl border-2 border-rim rounded-3xl shadow-2xl p-3.5">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2">
+        <!-- Play / Pause (>=52px) -->
+        <button id="simPlayBtn" onclick="toggleSimPlay()"
+                class="min-h-[52px] min-w-[56px] px-4 rounded-2xl bg-emeraldMoto text-oled font-mono font-extrabold text-xs flex items-center justify-center transition active:scale-95">
+          ❚❚
+        </button>
+
+        <!-- IMU Phone Deceleration / Brake Wake Trigger (>=52px) -->
+        <button onclick="triggerImuBrakeTest()"
+                title="Test IMU Braking Wake"
+                class="min-h-[52px] px-4 rounded-2xl bg-amberMoto/15 hover:bg-amberMoto/25 border-2 border-amberMoto/50 text-amberMoto font-mono font-extrabold text-xs flex items-center gap-1.5 transition active:scale-95">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M9 9h6v6H9z"/>
+          </svg>
+          <span>BRAKE</span>
+        </button>
+
+        <!-- Jump Straight (>Wake Dist) to test OLED Blackout immediately -->
+        <button onclick="jumpToStraightBlackout()"
+                title="Jump to Open Straight"
+                class="min-h-[52px] px-3.5 rounded-2xl bg-gauge hover:bg-rim border-2 border-rim text-gray-200 font-mono font-extrabold text-xs transition active:scale-95">
+          DARK
+        </button>
+      </div>
+
+      <!-- Speed Multipliers -->
+      <div class="flex items-center gap-1.5 font-mono">
+        <button onclick="setSimSpeed(1)" id="spd1" class="min-h-[52px] min-w-[46px] rounded-xl bg-gauge border border-rim text-xs font-bold text-gray-400">1x</button>
+        <button onclick="setSimSpeed(4)" id="spd4" class="min-h-[52px] min-w-[46px] rounded-xl bg-amberMoto text-oled text-xs font-extrabold">4x</button>
+        <button onclick="setSimSpeed(10)" id="spd10" class="min-h-[52px] min-w-[46px] rounded-xl bg-gauge border border-rim text-xs font-bold text-gray-400">10x</button>
+      </div>
+    </div>
+
+    <!-- Route Scrubber -->
+    <div class="flex items-center gap-3">
+      <input id="simScrubber" type="range" min="0" max="1000" value="0"
+             oninput="scrubSimRoute(this.value)" class="w-full" />
+      <span id="simPctText" class="font-mono font-extrabold text-xs tabular text-cyanMoto w-11 text-right">0%</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- OFFLINE LINZ REGIONAL TILE PACK MODAL (ICON-DRIVEN, 1-TAP CACHE)      -->
+  <!-- ===================================================================== -->
+  <div id="offlineModalBackdrop" onclick="toggleOfflineModal()"
+       class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm"></div>
+
+  <div id="offlineModal"
+       class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] max-w-sm z-50 bg-surface border-2 border-rim rounded-3xl p-4 shadow-2xl space-y-3">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2 font-mono font-extrabold text-sm text-cyanMoto">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/>
+        </svg>
+        <span>LINZ OFFLINE</span>
+      </div>
+      <button onclick="toggleOfflineModal()" class="min-w-[48px] min-h-[48px] rounded-2xl bg-gauge border border-rim flex items-center justify-center text-gray-300">✕</button>
+    </div>
+
+    <div id="offlinePacksContainer" class="space-y-2"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MINIMAL SETTINGS SHEET (LINZ API KEY + IMU SENSOR STATUS)             -->
+  <!-- ===================================================================== -->
+  <div id="settingsBackdrop" onclick="toggleSettingsSheet()"
+       class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm"></div>
+
+  <div id="settingsSheet"
+       class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] max-w-sm z-50 bg-surface border-2 border-rim rounded-3xl p-4 shadow-2xl space-y-4">
+    <div class="flex items-center justify-between">
+      <span class="font-mono font-extrabold text-sm text-white">LINZ &amp; IMU</span>
+      <button onclick="toggleSettingsSheet()" class="min-w-[48px] min-h-[48px] rounded-2xl bg-gauge border border-rim flex items-center justify-center text-gray-300">✕</button>
+    </div>
+
+    <!-- LINZ XYZ Key Input -->
+    <div class="space-y-2">
+      <div class="font-mono text-xs text-amberMoto font-bold">LINZ TOPO50 API KEY</div>
+      <div class="flex gap-2">
+        <input id="linzKeyInput" type="text" placeholder="basemaps.linz.govt.nz key"
+               class="flex-1 min-h-[52px] bg-oled border-2 border-rim rounded-2xl px-3 font-mono text-xs text-white focus:outline-none focus:border-amberMoto" />
+        <button onclick="saveLinzKey()"
+                class="min-h-[52px] px-4 rounded-2xl bg-amberMoto text-oled font-mono font-extrabold text-xs">
+          OK
+        </button>
+      </div>
+    </div>
+
+    <!-- Phone IMU Deceleration Wake Toggle (Built-in Phone Accelerometer, Zero External Hardware) -->
+    <button id="imuToggleBtn" onclick="toggleImuSensor()"
+            class="w-full min-h-[56px] px-4 rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto flex items-center justify-between font-mono font-extrabold text-xs">
+      <span>IMU BRAKE WAKE</span>
+      <span id="imuStatusText">ON • -0.25G</span>
+    </button>
+  </div>
+
+  <!-- Minimal Pill Toast -->
+  <div id="pillToast"
+       class="fixed bottom-28 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-oled/95 border-2 border-rim px-4 py-2.5 rounded-2xl shadow-2xl font-mono font-bold text-xs text-white">
+  </div>
+
+  <script>
+    // =========================================================================
+    // NZ PETROL STATIONS WITH 24/7 PAY-AT-PUMP & OCTANE GRADES (91 / 95 / 98)
+    // =========================================================================
+    const NZ_FUEL_DB = [
+      // Waikato / Coromandel
+      { name: "BP Bombay", brand: "BP", lat: -37.1924, lng: 174.9888, is247: true, octanes: [91, 95, 98] },
+      { name: "Z Pukekohe", brand: "Z", lat: -37.2036, lng: 174.9039, is247: true, octanes: [91, 95] },
+      { name: "Waitomo Ngatea 24/7", brand: "Waitomo", lat: -37.2770, lng: 175.4952, is247: true, octanes: [91, 95] },
+      { name: "BP Kopu", brand: "BP", lat: -37.1869, lng: 175.5583, is247: true, octanes: [91, 95, 98] },
+      { name: "Gull Thames 24/7", brand: "Gull", lat: -37.1383, lng: 175.5405, is247: true, octanes: [91, 95, 98] },
+      { name: "GAS Tapu Coast", brand: "GAS", lat: -36.9844, lng: 175.5028, is247: false, octanes: [91, 95] },
+      { name: "BP Coromandel", brand: "BP", lat: -36.7621, lng: 175.4969, is247: true, octanes: [91, 95] },
+      { name: "Mobil Whitianga", brand: "Mobil", lat: -36.8331, lng: 175.7048, is247: true, octanes: [91, 95, 98] },
+
+      // Wellington / Rimutaka / Wairarapa (SH2)
+      { name: "BP Upper Hutt", brand: "BP", lat: -41.1244, lng: 175.0708, is247: true, octanes: [91, 95, 98] },
+      { name: "Z Featherston 24/7", brand: "Z", lat: -41.1125, lng: 175.3268, is247: true, octanes: [91, 95] },
+      { name: "Waitomo Masterton 24/7", brand: "Waitomo", lat: -40.9597, lng: 175.6575, is247: true, octanes: [91, 95, 98] },
+      { name: "Mobil Eketahuna", brand: "Mobil", lat: -40.6471, lng: 175.7034, is247: true, octanes: [91, 95] },
+      { name: "Z Pahiatua", brand: "Z", lat: -40.4533, lng: 175.8408, is247: true, octanes: [91, 95] },
+
+      // Canterbury / Arthur's Pass (SH73)
+      { name: "NPD Yaldhurst 24/7", brand: "NPD", lat: -43.5172, lng: 172.4820, is247: true, octanes: [91, 95, 98] },
+      { name: "Z Darfield", brand: "Z", lat: -43.4882, lng: 172.1114, is247: true, octanes: [91, 95] },
+      { name: "Challenge Springfield", brand: "Challenge", lat: -43.3357, lng: 171.9278, is247: true, octanes: [91, 95] },
+      { name: "Allied Arthur's Pass 24/7", brand: "Allied", lat: -42.9442, lng: 171.5619, is247: true, octanes: [91, 95] }
+    ];
+
+    // =========================================================================
+    // NZTA ROAD & WEATHER HAZARDS (VISUAL-ONLY ICONS, TRIGGER WAKE IN RANGE)
+    // =========================================================================
+    const NZTA_HAZARDS_DB = [
+      // Coromandel Coast & Kopu
+      { id: "coro_grit", type: "grit", code: "CHIPSEAL", lat: -37.0412, lng: 175.5170 },
+      { id: "coro_wind", type: "wind", code: "GALE 65K", lat: -37.1850, lng: 175.4320 },
+      // Rimutaka Hill Summit (SH2)
+      { id: "rimu_wind", type: "wind", code: "GUST 95K", lat: -41.1118, lng: 175.2268 },
+      { id: "rimu_grit", type: "grit", code: "LOOSE GRIT", lat: -40.8210, lng: 175.6720 },
+      // Arthur's Pass / Porters Pass (SH73)
+      { id: "arp_ice", type: "ice", code: "PASS ICE 1°", lat: -43.2965, lng: 171.7418 },
+      { id: "arp_wind", type: "wind", code: "NW GALE", lat: -43.0255, lng: 171.5940 }
+    ];
+
+    // =========================================================================
+    // ICONIC NZ PRESETS
+    // =========================================================================
+    const PRESETS = {
+      coromandel: {
+        originName: "Runciman",
+        origin: { lat: -37.1775, lng: 174.9628 },
+        destName: "Coromandel",
+        dest: { lat: -36.7611, lng: 175.4975 },
+        twistyVia: { lat: -37.1520, lng: 175.2910 }
+      },
+      rimutaka: {
+        originName: "Wellington",
+        origin: { lat: -41.2865, lng: 174.7762 },
+        destName: "Pahiatua (SH2)",
+        dest: { lat: -40.4539, lng: 175.8415 },
+        twistyVia: { lat: -41.1118, lng: 175.2268 }
+      },
+      arthurs: {
+        originName: "Christchurch",
+        origin: { lat: -43.5321, lng: 172.6362 },
+        destName: "Arthur's Pass",
+        dest: { lat: -42.9439, lng: 171.5624 },
+        twistyVia: { lat: -43.3357, lng: 171.9278 }
+      }
+    };
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    const state = {
+      map: null,
+      layers: {},
+      basemap: 'dark',
+      linzKey: '',
+
+      preset: 'coromandel',
+      origin: { ...PRESETS.coromandel.origin, name: PRESETS.coromandel.originName },
+      dest: { ...PRESETS.coromandel.dest, name: PRESETS.coromandel.destName },
+
+      // Moto Routing Filters
+      avoidGravel: true,
+      avoidHighways: true,
+      preferTwisty: true,
+
+      // Fuel & Smart Filters
+      fuelRangeKm: 165,
+      only247: true,
+      minOctane: 95,
+
+      // Auto-Dim & Wake-Before-Turn Controls
+      autoDimEnabled: true,
+      wakeMode: '600m', // '300m' | '600m' | '1.0km' | '1.5km' | '15s'
+
+      // Offline LINZ Cache Simulation
+      offlinePacks: [
+        { id: 'coro', code: 'WAIKATO / CORO', mb: '84 MB', cached: true, downloading: false },
+        { id: 'central', code: 'RIMUTAKA / CENTRAL', mb: '96 MB', cached: false, downloading: false },
+        { id: 'alpine', code: 'SOUTH ALPS / SH73', mb: '112 MB', cached: false, downloading: false }
+      ],
+
+      // Built-in Phone IMU Braking Wake
+      imuEnabled: true,
+
+      // Active Route Geometry
+      coords: [],
+      cumDist: [],
+      totalMeters: 0,
+      totalSeconds: 0,
+      maneuvers: [],
+      fuelStops: [],
+      activeHazards: [],
+
+      // Map Layers
+      polyGlow: null,
+      polyMain: null,
+      markers: [],
+      riderMarker: null,
+
+      // Ride / Simulator State
+      navActive: false,
+      navType: 'sim',
+      simPlaying: false,
+      simSpeed: 4,
+      simMeters: 0,
+      speedKmh: 0,
+      brakeUntil: 0,
+      peekUntil: 0,
+      simInterval: null,
+      gpsWatch: null,
+      oledSleeping: false
+    };
+
+    // =========================================================================
+    // BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('load', () => {
+      initMap();
+      initImuBrakeListener();
+      renderOfflinePacks();
+      updateFuelRangePreview(state.fuelRangeKm);
+      selectPreset('coromandel');
+    });
+
+    function initMap() {
+      state.map = L.map('map', {
+        center: [-37.1, 175.25],
+        zoom: 9,
+        zoomControl: false
+      });
+
+      state.layers.dark = L.tileLayer(
+        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+        {
+          maxZoom: 19,
+          subdomains: 'abcd',
+          attribution: 'LINZ CC BY 4.0 | OSM'
+        }
+      );
+
+      rebuildLinzLayer();
+      state.layers.dark.addTo(state.map);
+    }
+
+    function rebuildLinzLayer() {
+      if (state.layers.linz && state.map.hasLayer(state.layers.linz)) {
+        state.map.removeLayer(state.layers.linz);
+      }
+      if (state.linzKey.length > 5) {
+        state.layers.linz = L.tileLayer(
+          `https://basemaps.linz.govt.nz/v1/tiles/topographic/EPSG:3857/{z}/{x}/{y}.png?api=${encodeURIComponent(state.linzKey)}`,
+          { maxZoom: 18, attribution: '© Toitū Te Whenua LINZ Topo50' }
+        );
+      } else {
+        state.layers.linz = L.tileLayer(
+          'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+          { maxZoom: 17, attribution: 'LINZ Topo50 / OpenTopo' }
+        );
+      }
+    }
+
+    function cycleBasemap() {
+      const label = document.getElementById('basemapLabel');
+      if (state.basemap === 'dark') {
+        state.basemap = 'linz';
+        state.map.removeLayer(state.layers.dark);
+        state.layers.linz.addTo(state.map);
+        label.textContent = 'LINZ';
+        toast('LINZ TOPO50');
+      } else {
+        state.basemap = 'dark';
+        state.map.removeLayer(state.layers.linz);
+        state.layers.dark.addTo(state.map);
+        label.textContent = 'OLED';
+        toast('OLED DARK');
+      }
+    }
+
+    function saveLinzKey() {
+      state.linzKey = document.getElementById('linzKeyInput').value.trim();
+      rebuildLinzLayer();
+      if (state.basemap !== 'linz') cycleBasemap();
+      toggleSettingsSheet();
+      toast(state.linzKey ? 'LINZ API ACTIVE' : 'LINZ TOPO FALLBACK');
+    }
+
+    // =========================================================================
+    // AUTO-DIM 1-TAP TOGGLE & CONFIGURABLE WAKE-BEFORE-TURN THRESHOLD
+    // =========================================================================
+    function toggleAutoDim() {
+      state.autoDimEnabled = !state.autoDimEnabled;
+      const btn = document.getElementById('autoDimBtn');
+      const lbl = document.getElementById('autoDimLabel');
+      const svg = document.getElementById('autoDimSvg');
+
+      if (state.autoDimEnabled) {
+        btn.className = 'min-h-[54px] px-4 rounded-2xl border-2 flex items-center gap-2 font-mono font-extrabold text-xs sm:text-sm shadow-2xl transition active:scale-95 bg-amberMoto/15 border-amberMoto text-amberMoto';
+        lbl.textContent = 'DIM';
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>`;
+        toast('AUTO-DIM ON');
+      } else {
+        btn.className = 'min-h-[54px] px-4 rounded-2xl border-2 flex items-center gap-2 font-mono font-extrabold text-xs sm:text-sm shadow-2xl transition active:scale-95 bg-cyanMoto/15 border-cyanMoto text-cyanMoto';
+        lbl.textContent = 'AWAKE';
+        svg.innerHTML = `<circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>`;
+        setOledSleep(false);
+        toast('ALWAYS AWAKE');
+      }
+
+      if (state.navActive) {
+        const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+        updateCockpitAndSleep(pt[0], pt[1], state.simMeters, state.speedKmh);
+      }
+    }
+
+    function toggleWakePopover() {
+      document.getElementById('wakePopover').classList.toggle('hidden');
+    }
+
+    function selectWakeOption(mode) {
+      state.wakeMode = mode;
+      document.getElementById('wakeThresholdPillText').textContent = mode === '1.0km' ? '1.0k' : mode === '1.5km' ? '1.5k' : mode;
+
+      ['300m', '600m', '1.0km', '1.5km', '15s'].forEach(opt => {
+        const el = document.getElementById('wakeOpt_' + opt);
+        if (opt === mode) {
+          el.className = 'min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-amberMoto text-oled border border-amberMoto';
+        } else {
+          el.className = 'min-h-[52px] rounded-xl font-mono font-extrabold text-xs tabular bg-gauge text-gray-300 border border-rim';
+        }
+      });
+
+      document.getElementById('wakePopover').classList.add('hidden');
+      toast(`WAKE @ ${mode.toUpperCase()}`);
+
+      if (state.navActive) {
+        const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+        updateCockpitAndSleep(pt[0], pt[1], state.simMeters, state.speedKmh);
+      }
+    }
+
+    function getActiveWakeMeters(currentSpeedKmh) {
+      if (state.wakeMode === '300m') return 300;
+      if (state.wakeMode === '600m') return 600;
+      if (state.wakeMode === '1.0km') return 1000;
+      if (state.wakeMode === '1.5km') return 1500;
+      if (state.wakeMode === '15s') {
+        // Dynamic 15-second lead time based on current speed (clamped 250m - 1600m)
+        const mps = Math.max(30, currentSpeedKmh) / 3.6;
+        return Math.min(1600, Math.max(250, Math.round(mps * 15)));
+      }
+      return 600;
+    }
+
+    // =========================================================================
+    // BUILT-IN PHONE IMU ACCELEROMETER BRAKING WAKE (NO EXTERNAL HARDWARE)
+    // =========================================================================
+    function initImuBrakeListener() {
+      if (!window.DeviceMotionEvent) return;
+      window.addEventListener('devicemotion', evt => {
+        if (!state.imuEnabled || !state.navActive) return;
+        const acc = evt.acceleration;
+        if (!acc) return;
+        const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+        // > 2.6 m/s^2 (~0.26g) sharp deceleration wakes OLED immediately
+        if (mag > 2.6 && state.oledSleeping) {
+          triggerImuBrakeTest();
+        }
+      });
+    }
+
+    function toggleImuSensor() {
+      state.imuEnabled = !state.imuEnabled;
+      const btn = document.getElementById('imuToggleBtn');
+      const txt = document.getElementById('imuStatusText');
+      if (state.imuEnabled) {
+        btn.className = 'w-full min-h-[56px] px-4 rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto flex items-center justify-between font-mono font-extrabold text-xs';
+        txt.textContent = 'ON • -0.25G';
+      } else {
+        btn.className = 'w-full min-h-[56px] px-4 rounded-2xl border-2 border-rim bg-gauge text-gray-400 flex items-center justify-between font-mono font-extrabold text-xs';
+        txt.textContent = 'OFF';
+      }
+    }
+
+    function triggerImuBrakeTest() {
+      state.brakeUntil = Date.now() + 5000;
+      state.speedKmh = 0;
+      setOledSleep(false);
+      if (state.navActive) {
+        const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+        updateCockpitAndSleep(pt[0], pt[1], state.simMeters, 0);
+      }
+      toast('IMU BRAKE WAKE');
+    }
+
+    // =========================================================================
+    // PRESETS, GEOCODING & ROAD / FUEL FILTERS
+    // =========================================================================
+    function selectPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      state.preset = key;
+      state.origin = { ...p.origin, name: p.originName };
+      state.dest = { ...p.dest, name: p.destName };
+
+      document.getElementById('originInput').value = p.originName;
+      document.getElementById('destInput').value = p.destName;
+
+      ['coromandel', 'rimutaka', 'arthurs'].forEach(k => {
+        const btn = document.getElementById('preset_' + k);
+        btn.className = k === key
+          ? 'min-h-[56px] p-2.5 rounded-2xl border-2 border-emeraldMoto bg-emeraldMoto/15 flex flex-col items-center justify-center gap-0.5 transition active:scale-95'
+          : 'min-h-[56px] p-2.5 rounded-2xl border-2 border-rim bg-gauge hover:border-gray-600 flex flex-col items-center justify-center gap-0.5 transition active:scale-95';
+      });
+
+      computeRoute();
+    }
+
+    async function geocodeNz(which) {
+      const input = document.getElementById(which === 'start' ? 'originInput' : 'destInput');
+      const drop = document.getElementById(which === 'start' ? 'originDropdown' : 'destDropdown');
+      const q = input.value.trim();
+      if (!q) return;
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=nz&limit=4&q=${encodeURIComponent(q)}`);
+        const items = await res.json();
+        if (!items.length) {
+          toast('NOT FOUND');
+          return;
+        }
+        drop.innerHTML = '';
+        drop.classList.remove('hidden');
+        items.forEach(it => {
+          const b = document.createElement('button');
+          b.className = 'w-full min-h-[48px] px-3 text-left text-xs font-semibold text-gray-200 hover:bg-rim border-b border-rim last:border-0 truncate';
+          b.textContent = it.display_name.split(',').slice(0, 2).join(', ');
+          b.onclick = () => {
+            input.value = b.textContent;
+            drop.classList.add('hidden');
+            state.preset = null;
+            if (which === 'start') state.origin = { lat: +it.lat, lng: +it.lon, name: b.textContent };
+            else state.dest = { lat: +it.lat, lng: +it.lon, name: b.textContent };
+            computeRoute();
+          };
+          drop.appendChild(b);
+        });
+      } catch {
+        toast('OFFLINE');
+      }
+    }
+
+    function useLiveGpsOrigin() {
+      if (!navigator.geolocation) return toast('NO GPS');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.preset = null;
+          state.origin = { lat: pos.coords.latitude, lng: pos.coords.longitude, name: 'GPS' };
+          document.getElementById('originInput').value = 'GPS';
+          computeRoute();
+        },
+        () => toast('GPS DENIED')
+      );
+    }
+
+    function toggleRoadFilter(key) {
+      state[key] = !state[key];
+      const mapIds = {
+        avoidGravel: { id: 'btnNoGravel', activeCls: 'border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto' },
+        avoidHighways: { id: 'btnNoHwy', activeCls: 'border-emeraldMoto bg-emeraldMoto/15 text-emeraldMoto' },
+        preferTwisty: { id: 'btnTwisty', activeCls: 'border-cyanMoto bg-cyanMoto/15 text-cyanMoto' }
+      };
+      const cfg = mapIds[key];
+      const btn = document.getElementById(cfg.id);
+      btn.className = state[key]
+        ? `min-h-[60px] rounded-2xl border-2 ${cfg.activeCls} flex flex-col items-center justify-center gap-1 transition active:scale-95`
+        : 'min-h-[60px] rounded-2xl border-2 border-rim bg-gauge text-gray-500 flex flex-col items-center justify-center gap-1 transition active:scale-95';
+
+      computeRoute();
+    }
+
+    function updateFuelRangePreview(val) {
+      state.fuelRangeKm = parseInt(val, 10);
+      const safeKm = Math.round(state.fuelRangeKm * 0.8);
+      document.getElementById('rangeValueText').textContent = `${state.fuelRangeKm} km`;
+      document.getElementById('reserveTriggerBadge').textContent = `⛽ @ ${safeKm}k`;
+    }
+
+    function toggleFuel247() {
+      state.only247 = !state.only247;
+      const btn = document.getElementById('btnFuel247');
+      btn.className = state.only247
+        ? 'min-h-[52px] rounded-xl border-2 border-cyanMoto bg-cyanMoto/15 text-cyanMoto font-mono font-extrabold text-xs tabular transition active:scale-95'
+        : 'min-h-[52px] rounded-xl border-2 border-rim bg-gauge text-gray-500 font-mono font-extrabold text-xs tabular transition active:scale-95';
+      computeRoute();
+    }
+
+    function setOctane(oct) {
+      state.minOctane = oct;
+      [91, 95, 98].forEach(o => {
+        const btn = document.getElementById('btnOct' + o);
+        btn.className = o === oct
+          ? 'min-h-[52px] rounded-xl border-2 border-amberMoto bg-amberMoto text-oled font-mono font-extrabold text-xs tabular transition active:scale-95'
+          : 'min-h-[52px] rounded-xl border-2 border-rim bg-gauge text-gray-400 font-mono font-extrabold text-xs tabular transition active:scale-95';
+      });
+      computeRoute();
+    }
+
+    // =========================================================================
+    // VALHALLA MOTORCYCLE ROUTING + SMART FUEL INJECTION + NZTA HAZARD MATCH
+    // =========================================================================
+    async function computeRoute() {
+      const wps = [{ lat: state.origin.lat, lng: state.origin.lng, type: 'break' }];
+      if ((state.avoidHighways || state.preferTwisty) && state.preset && PRESETS[state.preset]?.twistyVia) {
+        wps.push({ ...PRESETS[state.preset].twistyVia, type: 'through' });
+      }
+      wps.push({ lat: state.dest.lat, lng: state.dest.lng, type: 'break' });
+
+      try {
+        let res = await fetchMotoRoute(wps);
+
+        // Smart Fuel Stop Injection (filters by 24/7 Pay-at-Pump & Octane 91/95/98)
+        const safeMeters = Math.round(state.fuelRangeKm * 0.8) * 1000;
+        state.fuelStops = [];
+
+        if (res.totalMeters > safeMeters) {
+          const stops = selectCompatibleFuelStops(res.coords, res.cumDist, safeMeters);
+          if (stops.length > 0) {
+            state.fuelStops = stops;
+            const fueledWps = [{ lat: state.origin.lat, lng: state.origin.lng, type: 'break' }];
+            if ((state.avoidHighways || state.preferTwisty) && state.preset && PRESETS[state.preset]?.twistyVia) {
+              fueledWps.push({ ...PRESETS[state.preset].twistyVia, type: 'through' });
+            }
+            stops.forEach(s => fueledWps.push({ lat: s.lat, lng: s.lng, type: 'break' }));
+            fueledWps.push({ lat: state.dest.lat, lng: state.dest.lng, type: 'break' });
+
+            res = await fetchMotoRoute(fueledWps);
+            state.fuelStops = state.fuelStops.map(s => ({
+              ...s,
+              distMeters: closestDistAlong(res.coords, res.cumDist, s.lat, s.lng)
+            })).sort((a, b) => a.distMeters - b.distMeters);
+          }
+        }
+
+        // Detect NZTA Road & Weather Hazards within 6km of active route
+        state.activeHazards = matchHazardsAlongRoute(res.coords, res.cumDist);
+
+        state.coords = res.coords;
+        state.cumDist = res.cumDist;
+        state.totalMeters = res.totalMeters;
+        state.totalSeconds = res.totalSeconds;
+        state.maneuvers = res.maneuvers;
+
+        drawMapOverlays();
+        updateDrawerTelemetry();
+      } catch (e) {
+        toast('ROUTE ERR');
+      }
+    }
+
+    async function fetchMotoRoute(waypoints) {
+      try {
+        const body = {
+          locations: waypoints.map(w => ({ lat: w.lat, lon: w.lng, type: w.type || 'break' })),
+          costing: 'motorcycle',
+          costing_options: {
+            motorcycle: {
+              use_highways: state.avoidHighways ? 0.05 : 0.9,
+              use_trails: state.preferTwisty ? 0.85 : 0.3,
+              exclude_unpaved: state.avoidGravel
+            }
+          },
+          units: 'kilometers'
+        };
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const r = await fetch('https://valhalla1.openstreetmap.de/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!r.ok) throw new Error('Valhalla status');
+        const d = await r.json();
+
+        let coords = [];
+        let maneuvers = [];
+        let secs = 0;
+
+        d.trip.legs.forEach(leg => {
+          const pts = decodePoly6(leg.shape);
+          const offset = coords.length;
+          coords = coords.concat(pts);
+          secs += leg.summary.time;
+
+          (leg.maneuvers || []).forEach(m => {
+            const idx = Math.min(m.begin_shape_index || 0, pts.length - 1);
+            maneuvers.push({
+              lat: pts[idx][0],
+              lng: pts[idx][1],
+              vIdx: offset + idx,
+              code: extractRoadCode(m.street_names, m.instruction),
+              dir: mapValhallaDir(m.type)
+            });
+          });
+        });
+
+        const cumDist = buildCumDist(coords);
+        maneuvers.forEach(m => {
+          m.distMeters = cumDist[Math.min(m.vIdx, cumDist.length - 1)] || 0;
+        });
+
+        return {
+          coords,
+          cumDist,
+          totalMeters: cumDist[cumDist.length - 1] || 0,
+          totalSeconds: secs,
+          maneuvers
+        };
+      } catch {
+        // Fallback OSRM
+        const str = waypoints.map(w => `${w.lng},${w.lat}`).join(';');
+        const ex = state.avoidHighways ? '&exclude=motorway' : '';
+        const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${str}?overview=full&geometries=geojson&steps=true${ex}`);
+        const d = await r.json();
+        const route = d.routes[0];
+        const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+        const cumDist = buildCumDist(coords);
+        const maneuvers = [];
+
+        (route.legs || []).forEach(leg => {
+          (leg.steps || []).forEach(st => {
+            const loc = st.maneuver.location;
+            const mod = st.maneuver.modifier || '';
+            maneuvers.push({
+              lat: loc[1],
+              lng: loc[0],
+              distMeters: closestDistAlong(coords, cumDist, loc[1], loc[0]),
+              code: st.ref || (st.name ? st.name.slice(0, 10).toUpperCase() : 'TURN'),
+              dir: mod.includes('left') ? 'left' : mod.includes('right') ? 'right' : 'straight'
+            });
+          });
+        });
+
+        return {
+          coords,
+          cumDist,
+          totalMeters: cumDist[cumDist.length - 1] || route.distance,
+          totalSeconds: route.duration,
+          maneuvers
+        };
+      }
+    }
+
+    function selectCompatibleFuelStops(coords, cumDist, safeMeters) {
+      const total = cumDist[cumDist.length - 1] || 0;
+      const candidates = NZ_FUEL_DB.filter(st =>
+        (!state.only247 || st.is247) && st.octanes.includes(state.minOctane)
+      );
+      const pool = candidates.length > 0 ? candidates : NZ_FUEL_DB;
+
+      const selected = [];
+      let cursor = safeMeters;
+      while (cursor < total - 10000 && selected.length < 4) {
+        const pt = pointAtMeters(coords, cumDist, cursor);
+        let best = null;
+        let bestD = 85000;
+        pool.forEach(st => {
+          const d = haversine(pt[0], pt[1], st.lat, st.lng);
+          if (d < bestD) {
+            bestD = d;
+            best = { ...st };
+          }
+        });
+        if (best && !selected.some(s => s.name === best.name)) {
+          selected.push(best);
+        }
+        cursor += safeMeters;
+      }
+      return selected;
+    }
+
+    function matchHazardsAlongRoute(coords, cumDist) {
+      const matched = [];
+      NZTA_HAZARDS_DB.forEach(hz => {
+        let minD = Infinity;
+        let bestIdx = 0;
+        for (let i = 0; i < coords.length; i += 3) {
+          const d = haversine(hz.lat, hz.lng, coords[i][0], coords[i][1]);
+          if (d < minD) {
+            minD = d;
+            bestIdx = i;
+          }
+        }
+        if (minD <= 7500) {
+          matched.push({
+            ...hz,
+            distMeters: cumDist[bestIdx] || 0
+          });
+        }
+      });
+      return matched.sort((a, b) => a.distMeters - b.distMeters);
+    }
+
+    // =========================================================================
+    // DRAW CLEAN HIGH-CONTRAST ROUTE, FUEL PILLS & NZTA HAZARD ICONS
+    // =========================================================================
+    function drawMapOverlays() {
+      if (state.polyGlow) state.map.removeLayer(state.polyGlow);
+      if (state.polyMain) state.map.removeLayer(state.polyMain);
+      state.markers.forEach(m => state.map.removeLayer(m));
+      state.markers = [];
+
+      if (!state.coords.length) return;
+
+      state.polyGlow = L.polyline(state.coords, {
+        color: '#10B981', weight: 11, opacity: 0.22
+      }).addTo(state.map);
+
+      state.polyMain = L.polyline(state.coords, {
+        color: '#10B981', weight: 4.5, opacity: 0.98
+      }).addTo(state.map);
+
+      // Origin & Destination
+      state.markers.push(
+        L.marker([state.origin.lat, state.origin.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="w-4 h-4 rounded-full bg-emeraldMoto border-2 border-oled shadow-lg"></div>`,
+            iconSize: [16, 16], iconAnchor: [8, 8]
+          })
+        }).addTo(state.map),
+        L.marker([state.dest.lat, state.dest.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="w-5 h-5 rounded-md bg-amberMoto border-2 border-oled shadow-lg"></div>`,
+            iconSize: [20, 20], iconAnchor: [10, 10]
+          })
+        }).addTo(state.map)
+      );
+
+      // Fuel Station Badges (Brand + Octane + 24/7 dot)
+      state.fuelStops.forEach(st => {
+        const m = L.marker([st.lat, st.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="px-2 py-1 rounded-xl bg-amberMoto text-oled font-mono font-extrabold text-[11px] border-2 border-oled shadow-xl whitespace-nowrap flex items-center gap-1">
+                     <span>⛽ ${st.brand}</span>
+                     <span class="bg-oled text-amberMoto px-1 rounded text-[9px]">${state.minOctane}</span>
+                   </div>`,
+            iconSize: [78, 26], iconAnchor: [39, 13]
+          })
+        }).addTo(state.map);
+        state.markers.push(m);
+      });
+
+      // NZTA Visual Hazard Badges (Chipseal / Wind / Pass Ice)
+      state.activeHazards.forEach(hz => {
+        const symbol = hz.type === 'wind' ? '💨' : hz.type === 'ice' ? '❄️' : '⚠️';
+        const m = L.marker([hz.lat, hz.lng], {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="px-2 py-1 rounded-xl bg-redMoto text-white font-mono font-extrabold text-[10px] border-2 border-oled shadow-xl whitespace-nowrap">
+                     ${symbol} ${hz.code}
+                   </div>`,
+            iconSize: [82, 26], iconAnchor: [41, 13]
+          })
+        }).addTo(state.map);
+        state.markers.push(m);
+      });
+
+      if (!state.navActive) {
+        state.map.fitBounds(state.polyMain.getBounds(), { padding: [55, 55] });
+      }
+    }
+
+    function updateDrawerTelemetry() {
+      const km = Math.round(state.totalMeters / 1000);
+      const mins = Math.round(state.totalSeconds / 60);
+      const tStr = mins >= 60 ? `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, '0')}` : `${mins}m`;
+
+      document.getElementById('topRouteKm').textContent = `${km} km`;
+      document.getElementById('statKm').textContent = `${km}k`;
+      document.getElementById('statTime').textContent = tStr;
+      document.getElementById('statStops').textContent = state.fuelStops.length;
+      document.getElementById('statHazards').textContent = state.activeHazards.length;
+    }
+
+    // =========================================================================
+    // LIVE SIMULATOR & GPS COCKPIT + OLED AUTO-DIM ENGINE
+    // =========================================================================
+    function startRideSimulation() {
+      if (!state.coords.length) return;
+      stopNavigationMode();
+
+      state.navActive = true;
+      state.navType = 'sim';
+      state.simPlaying = true;
+      state.simMeters = 0;
+      state.speedKmh = 92;
+      state.peekUntil = Date.now() + 2400;
+
+      document.getElementById('routeDrawer').classList.add('hidden');
+      document.getElementById('digitalGaugeHud').classList.remove('hidden');
+      document.getElementById('simDeck').classList.remove('hidden');
+      document.getElementById('simPlayBtn').textContent = '❚❚';
+
+      placeRiderMarker(state.coords[0][0], state.coords[0][1]);
+      state.simInterval = setInterval(tickSimulation, 250);
+    }
+
+    function tickSimulation() {
+      if (!state.navActive || state.navType !== 'sim') return;
+
+      const braking = Date.now() < state.brakeUntil;
+      if (state.simPlaying) {
+        if (braking) {
+          state.speedKmh = Math.max(0, state.speedKmh - 32);
+        } else {
+          const evt = nextNavEvent(state.simMeters);
+          state.speedKmh = evt.awayMeters < 200 ? 48 : evt.awayMeters < 500 ? 74 : 96;
+          const stepM = (state.speedKmh / 3.6) * 0.25 * state.simSpeed;
+          state.simMeters = Math.min(state.totalMeters, state.simMeters + stepM);
+        }
+      }
+
+      const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+      placeRiderMarker(pt[0], pt[1]);
+
+      const permil = state.totalMeters > 0 ? Math.round((state.simMeters / state.totalMeters) * 1000) : 0;
+      document.getElementById('simScrubber').value = permil;
+      document.getElementById('simPctText').textContent = `${Math.round(permil / 10)}%`;
+
+      updateCockpitAndSleep(pt[0], pt[1], state.simMeters, state.speedKmh);
+
+      if (state.simMeters >= state.totalMeters && state.totalMeters > 0) {
+        state.simPlaying = false;
+        state.speedKmh = 0;
+        document.getElementById('simPlayBtn').textContent = '↻';
+        updateCockpitAndSleep(pt[0], pt[1], state.simMeters, 0);
+      }
+    }
+
+    function startLiveGpsNavigation() {
+      if (!navigator.geolocation) return toast('NO GPS');
+      stopNavigationMode();
+
+      state.navActive = true;
+      state.navType = 'gps';
+      document.getElementById('routeDrawer').classList.add('hidden');
+      document.getElementById('digitalGaugeHud').classList.remove('hidden');
+
+      state.gpsWatch = navigator.geolocation.watchPosition(
+        pos => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const spd = pos.coords.speed != null ? Math.round(pos.coords.speed * 3.6) : 0;
+          state.speedKmh = spd;
+          placeRiderMarker(lat, lng);
+          const dist = closestDistAlong(state.coords, state.cumDist, lat, lng);
+          updateCockpitAndSleep(lat, lng, dist, spd);
+        },
+        () => toast('GPS WAIT'),
+        { enableHighAccuracy: true, maximumAge: 1000 }
+      );
+    }
+
+    function stopNavigationMode() {
+      state.navActive = false;
+      state.simPlaying = false;
+      if (state.simInterval) clearInterval(state.simInterval);
+      if (state.gpsWatch != null) navigator.geolocation.clearWatch(state.gpsWatch);
+      state.simInterval = null;
+      state.gpsWatch = null;
+
+      setOledSleep(false);
+      document.getElementById('digitalGaugeHud').classList.add('hidden');
+      document.getElementById('simDeck').classList.add('hidden');
+      document.getElementById('routeDrawer').classList.remove('hidden');
+    }
+
+    // Core Digital Gauge + Auto-Dim Wake Evaluator
+    function updateCockpitAndSleep(lat, lng, traveledM, speedKmh) {
+      const evt = nextNavEvent(traveledM);
+      const wakeMeters = getActiveWakeMeters(speedKmh);
+
+      // Tank Remaining Calculation (resets at fuel stops)
+      let lastFuelM = 0;
+      state.fuelStops.forEach(s => {
+        if (traveledM >= s.distMeters) lastFuelM = s.distMeters;
+      });
+      const usedKm = (traveledM - lastFuelM) / 1000;
+      const leftKm = Math.max(0, Math.round(state.fuelRangeKm - usedKm));
+      const pct = Math.max(5, Math.min(100, Math.round((leftKm / state.fuelRangeKm) * 100)));
+
+      const nextPump = state.fuelStops.find(s => s.distMeters > traveledM + 150);
+      const nextPumpKm = nextPump
+        ? `${Math.round((nextPump.distMeters - traveledM) / 1000)}k`
+        : `${Math.max(0, Math.round((state.totalMeters - traveledM) / 1000))}k`;
+
+      // Update Tabular Gauge DOM
+      document.getElementById('gaugeSpeed').textContent = Math.round(speedKmh);
+      document.getElementById('gaugeCountdown').textContent = fmtShortDist(evt.awayMeters);
+      document.getElementById('gaugeEventChip').textContent = evt.code;
+      document.getElementById('gaugeRangeLeft').textContent = `${leftKm}k`;
+      document.getElementById('gaugeNextPumpDist').textContent = nextPump ? `⛽ ${nextPumpKm}` : `🏁 ${nextPumpKm}`;
+      document.getElementById('gaugeFuelFill').style.width = `${pct}%`;
+      document.getElementById('gaugeFuelFill').className = pct <= 22
+        ? 'h-full bg-redMoto rounded-full transition-all duration-300'
+        : 'h-full bg-amberMoto rounded-full transition-all duration-300';
+
+      renderGaugeDirectionIcon(evt.kind);
+
+      // Wake Conditions:
+      // 1) Auto-Dim turned OFF by rider -> Always Awake
+      // 2) Distance to next Turn, Fuel Stop, or NZTA Hazard <= user's selected wake threshold
+      // 3) Stopped / IMU Braking (speed <= 6 km/h or active brake flag)
+      // 4) Manual tap peek (5 seconds)
+      const isStoppedOrBraking = speedKmh <= 6 || Date.now() < state.brakeUntil;
+      const isWithinWakeLead = evt.awayMeters <= wakeMeters;
+      const isPeeking = Date.now() < state.peekUntil;
+
+      const keepAwake = !state.autoDimEnabled || isStoppedOrBraking || isWithinWakeLead || isPeeking;
+
+      if (keepAwake) {
+        setOledSleep(false);
+        state.map.panTo([lat, lng], { animate: true, duration: 0.2 });
+      } else {
+        setOledSleep(true);
+      }
+    }
+
+    function nextNavEvent(traveledM) {
+      const merged = [
+        ...state.maneuvers.filter(m => m.distMeters > traveledM + 15).map(m => ({
+          distMeters: m.distMeters,
+          code: m.code || 'TURN',
+          kind: m.dir
+        })),
+        ...state.fuelStops.filter(f => f.distMeters > traveledM + 15).map(f => ({
+          distMeters: f.distMeters,
+          code: `⛽ ${f.brand.toUpperCase()}`,
+          kind: 'fuel'
+        })),
+        ...state.activeHazards.filter(h => h.distMeters > traveledM + 15).map(h => ({
+          distMeters: h.distMeters,
+          code: h.code,
+          kind: 'hazard'
+        }))
+      ].sort((a, b) => a.distMeters - b.distMeters);
+
+      if (!merged.length) {
+        return {
+          distMeters: state.totalMeters,
+          awayMeters: Math.max(0, state.totalMeters - traveledM),
+          code: 'END',
+          kind: 'straight'
+        };
+      }
+      return {
+        ...merged[0],
+        awayMeters: Math.max(0, merged[0].distMeters - traveledM)
+      };
+    }
+
+    function renderGaugeDirectionIcon(kind) {
+      const box = document.getElementById('gaugeIconBox');
+      const svg = document.getElementById('gaugeTurnSvg');
+      const chip = document.getElementById('gaugeEventChip');
+
+      if (kind === 'hazard') {
+        box.className = 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-redMoto/20 border-2 border-redMoto flex items-center justify-center shrink-0 text-redMoto';
+        chip.className = 'px-2.5 py-1 rounded-xl font-mono font-extrabold text-xs bg-redMoto/20 text-redMoto border border-redMoto/50';
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>`;
+      } else if (kind === 'fuel') {
+        box.className = 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amberMoto/20 border-2 border-amberMoto flex items-center justify-center shrink-0 text-amberMoto';
+        chip.className = 'px-2.5 py-1 rounded-xl font-mono font-extrabold text-xs bg-amberMoto/20 text-amberMoto border border-amberMoto/50';
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h12M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16M15 10h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3"/>`;
+      } else {
+        box.className = 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-emeraldMoto/15 border-2 border-emeraldMoto flex items-center justify-center shrink-0 text-emeraldMoto';
+        chip.className = 'px-2.5 py-1 rounded-xl font-mono font-extrabold text-xs bg-emeraldMoto/20 text-emeraldMoto border border-emeraldMoto/40';
+        if (kind === 'left') {
+          svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>`;
+        } else if (kind === 'right') {
+          svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>`;
+        } else {
+          svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/>`;
+        }
+      }
+    }
+
+    function setOledSleep(sleep) {
+      if (state.oledSleeping === sleep) return;
+      state.oledSleeping = sleep;
+      const el = document.getElementById('oledOverlay');
+      if (sleep) {
+        el.classList.remove('opacity-0', 'pointer-events-none');
+        el.classList.add('opacity-100', 'pointer-events-auto');
+      } else {
+        el.classList.remove('opacity-100', 'pointer-events-auto');
+        el.classList.add('opacity-0', 'pointer-events-none');
+      }
+    }
+
+    function peekScreenWake() {
+      state.peekUntil = Date.now() + 5000;
+      setOledSleep(false);
+    }
+
+    // Simulator Deck Actions
+    function toggleSimPlay() {
+      if (state.simMeters >= state.totalMeters) state.simMeters = 0;
+      state.simPlaying = !state.simPlaying;
+      document.getElementById('simPlayBtn').textContent = state.simPlaying ? '❚❚' : '▶';
+    }
+
+    function setSimSpeed(mult) {
+      state.simSpeed = mult;
+      [1, 4, 10].forEach(m => {
+        document.getElementById('spd' + m).className = m === mult
+          ? 'min-h-[52px] min-w-[46px] rounded-xl bg-amberMoto text-oled text-xs font-extrabold'
+          : 'min-h-[52px] min-w-[46px] rounded-xl bg-gauge border border-rim text-xs font-bold text-gray-400';
+      });
+    }
+
+    function scrubSimRoute(val) {
+      if (!state.totalMeters) return;
+      state.simMeters = (parseInt(val, 10) / 1000) * state.totalMeters;
+      state.peekUntil = Date.now() + 2000;
+      const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+      placeRiderMarker(pt[0], pt[1]);
+      document.getElementById('simPctText').textContent = `${Math.round(val / 10)}%`;
+      updateCockpitAndSleep(pt[0], pt[1], state.simMeters, state.speedKmh || 90);
+    }
+
+    function jumpToStraightBlackout() {
+      if (!state.autoDimEnabled) {
+        toast('AUTO-DIM IS OFF');
+        return;
+      }
+      const wakeM = getActiveWakeMeters(95);
+      for (let i = 0; i < state.maneuvers.length - 1; i++) {
+        const span = state.maneuvers[i + 1].distMeters - state.maneuvers[i].distMeters;
+        if (span > wakeM + 1800) {
+          state.simMeters = state.maneuvers[i].distMeters + 250;
+          break;
+        }
+      }
+      state.brakeUntil = 0;
+      state.peekUntil = 0;
+      state.speedKmh = 95;
+      const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+      placeRiderMarker(pt[0], pt[1]);
+      updateCockpitAndSleep(pt[0], pt[1], state.simMeters, 95);
+    }
+
+    function placeRiderMarker(lat, lng) {
+      if (!state.riderMarker) {
+        state.riderMarker = L.marker([lat, lng], {
+          zIndexOffset: 1000,
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="w-6 h-6 rounded-full bg-emeraldMoto border-[3px] border-white rider-beacon"></div>`,
+            iconSize: [24, 24], iconAnchor: [12, 12]
+          })
+        }).addTo(state.map);
+      } else {
+        state.riderMarker.setLatLng([lat, lng]);
+      }
+    }
+
+    // =========================================================================
+    // OFFLINE LINZ TILE PACK CACHE MANAGER (1-TAP CACHE SIMULATION)
+    // =========================================================================
+    function renderOfflinePacks() {
+      const box = document.getElementById('offlinePacksContainer');
+      const cachedCount = state.offlinePacks.filter(p => p.cached).length;
+      document.getElementById('offlineCountBadge').textContent = `${cachedCount}/${state.offlinePacks.length}`;
+
+      box.innerHTML = state.offlinePacks.map(p => `
+        <button onclick="toggleCachePack('${p.id}')"
+                class="w-full min-h-[56px] px-3.5 rounded-2xl border-2 flex items-center justify-between font-mono transition active:scale-95 ${
+                  p.cached
+                    ? 'border-cyanMoto bg-cyanMoto/15 text-cyanMoto'
+                    : 'border-rim bg-gauge text-gray-300'
+                }">
+          <div class="text-left">
+            <div class="font-extrabold text-xs">${p.code}</div>
+            <div class="text-[10px] opacity-75">${p.mb}</div>
+          </div>
+          <span class="font-extrabold text-xs">${p.downloading ? '...' : p.cached ? '✓ READY' : '↓ SYNC'}</span>
+        </button>
+      `).join('');
+    }
+
+    function toggleCachePack(id) {
+      const pack = state.offlinePacks.find(p => p.id === id);
+      if (!pack || pack.downloading) return;
+      if (pack.cached) {
+        pack.cached = false;
+        renderOfflinePacks();
+        return;
+      }
+      pack.downloading = true;
+      renderOfflinePacks();
+      setTimeout(() => {
+        pack.downloading = false;
+        pack.cached = true;
+        renderOfflinePacks();
+        toast(`${pack.code} CACHED`);
+      }, 900);
+    }
+
+    // =========================================================================
+    // MODALS & GEOMETRY UTILITIES
+    // =========================================================================
+    function toggleRouteDrawer() {
+      document.getElementById('routeDrawer').classList.toggle('hidden');
+    }
+
+    function toggleOfflineModal() {
+      document.getElementById('offlineModal').classList.toggle('hidden');
+      document.getElementById('offlineModalBackdrop').classList.toggle('hidden');
+    }
+
+    function toggleSettingsSheet() {
+      document.getElementById('settingsSheet').classList.toggle('hidden');
+      document.getElementById('settingsBackdrop').classList.toggle('hidden');
+    }
+
+    let toastT = null;
+    function toast(txt) {
+      const el = document.getElementById('pillToast');
+      el.textContent = txt;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      if (toastT) clearTimeout(toastT);
+      toastT = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2000);
+    }
+
+    function extractRoadCode(names, instr) {
+      if (names && names.length) {
+        const sh = names.find(n => /SH\s?\d+/i.test(n));
+        if (sh) return sh.toUpperCase().slice(0, 8);
+        return names[0].toUpperCase().slice(0, 10);
+      }
+      const m = (instr || '').match(/SH\s?\d+/i);
+      return m ? m[0].toUpperCase() : 'TURN';
+    }
+
+    function decodePoly6(str) {
+      let i = 0, lat = 0, lng = 0, out = [];
+      while (i < str.length) {
+        let b, shift = 0, res = 0;
+        do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+        shift = 0; res = 0;
+        do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lng += (res & 1) ? ~(res >> 1) : (res >> 1);
+        out.push([lat / 1e6, lng / 1e6]);
+      }
+      return out;
+    }
+
+    function mapValhallaDir(t) {
+      if ([9, 10, 11, 12, 13, 14].includes(t)) return 'right';
+      if ([15, 16, 17, 18, 19, 20].includes(t)) return 'left';
+      return 'straight';
+    }
+
+    function buildCumDist(coords) {
+      const c = [0];
+      for (let i = 1; i < coords.length; i++) {
+        c.push(c[i - 1] + haversine(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]));
+      }
+      return c;
+    }
+
+    function pointAtMeters(coords, cum, m) {
+      if (!coords.length) return [-37.17, 174.96];
+      if (m <= 0) return coords[0];
+      const max = cum[cum.length - 1];
+      if (m >= max) return coords[coords.length - 1];
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] < m) lo = mid + 1; else hi = mid;
+      }
+      const idx = Math.max(1, lo);
+      const r = (cum[idx] - cum[idx - 1]) > 0 ? (m - cum[idx - 1]) / (cum[idx] - cum[idx - 1]) : 0;
+      return [
+        coords[idx - 1][0] + (coords[idx][0] - coords[idx - 1][0]) * r,
+        coords[idx - 1][1] + (coords[idx][1] - coords[idx - 1][1]) * r
+      ];
+    }
+
+    function closestDistAlong(coords, cum, lat, lng) {
+      let idx = 0, best = Infinity;
+      for (let i = 0; i < coords.length; i++) {
+        const d = haversine(lat, lng, coords[i][0], coords[i][1]);
+        if (d < best) { best = d; idx = i; }
+      }
+      return cum[idx] || 0;
+    }
+
+    function haversine(a1, o1, a2, o2) {
+      const R = 6371000, rad = x => (x * Math.PI) / 180;
+      const dA = rad(a2 - a1), dO = rad(o2 - o1);
+      const x = Math.sin(dA / 2) ** 2 + Math.cos(rad(a1)) * Math.cos(rad(a2)) * Math.sin(dO / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    }
+
+    function fmtShortDist(m) {
+      if (m >= 1000) return `${(m / 1000).toFixed(1)}k`;
+      return `${Math.max(0, Math.round(m / 10) * 10)}m`;
+    }
+  </script>
+</body>
+</html>
