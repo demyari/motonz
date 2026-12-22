@@ -403,17 +403,17 @@
     }
 
     /* =======================================================================
-       RIGHT-EDGE FLOATING MAP CONTROLS STACK (Strict 44px Apple Maps Column)
+       RIGHT-EDGE FLOATING MAP CONTROLS STACK (Safe-Area Anchored — Zero Overlap!)
        ======================================================================= */
     #mapControlsStack {
       position: fixed;
-      top: 74px;
+      top: calc(max(10px, env(safe-area-inset-top)) + 64px);
       right: 12px;
       z-index: 20;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 7px;
+      gap: 6px;
       transition: top 0.22s ease;
     }
 
@@ -428,7 +428,7 @@
     }
 
     body.is-riding #mapControlsStack {
-      top: 132px;
+      top: calc(max(10px, env(safe-area-inset-top)) + 126px);
     }
 
     .map-fab {
@@ -477,10 +477,10 @@
       padding: 12px;
     }
 
-    #stylePopover { top: 76px; }
-    #wakePopover { top: 128px; }
-    body.is-riding #stylePopover { top: 132px; }
-    body.is-riding #wakePopover { top: 184px; }
+    #stylePopover { top: calc(max(10px, env(safe-area-inset-top)) + 64px); }
+    #wakePopover { top: calc(max(10px, env(safe-area-inset-top)) + 118px); }
+    body.is-riding #stylePopover { top: calc(max(10px, env(safe-area-inset-top)) + 126px); }
+    body.is-riding #wakePopover { top: calc(max(10px, env(safe-area-inset-top)) + 180px); }
 
     /* =======================================================================
        BOTTOM ZONE: Compact Planning Route Card OR CarPlay/Google Ride Bar
@@ -556,6 +556,7 @@
 
     .route-opt-card {
       min-width: 0;
+      overflow: hidden;
       padding: 7px 8px;
       border-radius: 15px;
       background: var(--glass-sub);
@@ -1341,7 +1342,7 @@
     /* Toast Pill */
     #pillToast {
       position: fixed;
-      top: 76px;
+      top: calc(max(10px, env(safe-area-inset-top)) + 66px);
       left: 50%;
       transform: translateX(-50%);
       z-index: 55;
@@ -1355,32 +1356,126 @@
       font-size: 12.5px;
       font-weight: 700;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      max-width: calc(100vw - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
     body.is-riding #pillToast {
-      top: 146px;
+      top: calc(max(10px, env(safe-area-inset-top)) + 132px);
     }
-    /* Glove-size controls and readable text */
+    /* Glove-size controls and readable text (zero top/bottom overlap across all phone heights) */
     .route-opt-tier,.route-opt-meta,.route-twisty-chip,.gps-lock-pill,.speed-unit,.map-fab,.map-badge-pill{font-size:12px}
-    .meta-tag,.avoid-pill-btn,.sim-chip-btn{font-size:13px}
+    .meta-tag,.avoid-pill-btn,.sim-chip-btn{font-size:12.5px}
     .speed-puck{width:62px;height:62px}.speed-num{font-size:25px}
     .fuel-tank-pill{height:44px;font-size:14px;padding:0 12px}
     .fuel-tank-pill,.btn-end-ride{touch-action:none;-webkit-touch-callout:none}
-    .map-fab{width:52px;height:52px}.floating-popover{right:72px}
-    @media (max-height: 740px) {
-      .map-fab{width:46px;height:46px;font-size:11px}
-      #mapControlsStack{gap:5px}
-      .floating-popover{right:66px}
+    .map-fab{width:48px;height:48px}.floating-popover{right:68px}
+    body.is-riding .map-fab{width:50px;height:50px}
+    body.is-riding .floating-popover{right:70px}
+    @media (max-height: 780px) {
+      body:not(.is-riding) .map-fab{width:44px;height:44px;font-size:10.5px}
+      body:not(.is-riding) #mapControlsStack{gap:5px}
+      body:not(.is-riding) .floating-popover{right:64px}
+    }
+    @media (max-height: 710px) {
+      .map-fab, body.is-riding .map-fab{width:43px;height:43px;font-size:10.5px}
+      #mapControlsStack{gap:4px}
+      .floating-popover{right:63px}
     }
     #rideTurnBanner{cursor:pointer}
     .btn-end-ride,#rideZoomBtn{height:52px!important;min-width:56px}
-    /* Hazard warning as a banner, turn stays visible */
-    #warningFlashOverlay{inset:auto 10px 130px 10px;border-radius:20px;padding:12px}
+    /* Hazard warning as a banner, turn & bottom speed sign stay visible */
+    #warningFlashOverlay{inset:auto 10px 182px 10px;border-radius:20px;padding:12px}
     #warningFlashBadge,#warningFlashIconWrap,#warningFlashDistance+div{display:none!important}
     #warningFlashTitle{font-size:24px!important}
     #warningFlashSubtitle,#warningFlashDistance{font-size:15px!important;margin-top:5px!important}
-    #mapCredit{position:fixed;left:6px;top:calc(env(safe-area-inset-top) + 68px);max-width:calc(100% - 80px);z-index:19;font-size:10px;padding:2px 6px;border-radius:6px;background:var(--glass-bg);color:var(--txt-secondary)}
-    body.is-riding #mapCredit{top:calc(env(safe-area-inset-top) + 126px)}
+    #mapCredit{position:fixed;left:10px;top:calc(max(10px, env(safe-area-inset-top)) + 60px);max-width:calc(100vw - 84px);z-index:19;font-size:10px;padding:2px 7px;border-radius:6px;background:var(--glass-bg);color:var(--txt-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+    body.is-riding #mapCredit{top:calc(max(10px, env(safe-area-inset-top)) + 122px)}
+
+    /* Authentic New Zealand Red-Ring Speed Limit Sign + Camera & Average-Speed Live HUD */
+    .nz-speed-sign {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 5px solid #DC2626;
+      color: #0F172A;
+      font-weight: 900;
+      font-size: 19px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+      transition: transform 0.15s ease, background-color 0.18s ease, color 0.18s ease;
+    }
+    .nz-speed-sign.is-overspeed {
+      background: #DC2626;
+      border-color: #FECACA;
+      color: #FFFFFF;
+      transform: scale(1.06);
+    }
+    .nz-speed-sign.is-oled-large {
+      width: 78px;
+      height: 78px;
+      border-width: 7px;
+      font-size: 30px;
+      box-shadow: 0 0 24px rgba(220, 38, 38, 0.35);
+    }
+    #rideSpeedCamRow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+      padding: 0 2px;
+    }
+    #rideCamAlertPill {
+      flex: 1;
+      min-width: 0;
+      min-height: 46px;
+      border-radius: 16px;
+      padding: 6px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.93);
+      color: #F8FAFC;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+    }
+    #rideCamAlertPill.is-avg-safe {
+      background: linear-gradient(135deg, rgba(6, 95, 70, 0.96), rgba(4, 120, 87, 0.95));
+      border-color: rgba(110, 231, 183, 0.55);
+    }
+    #rideCamAlertPill.is-avg-warn {
+      background: linear-gradient(135deg, rgba(146, 64, 14, 0.96), rgba(180, 83, 9, 0.95));
+      border-color: rgba(253, 230, 138, 0.6);
+    }
+    #rideCamAlertPill.is-avg-over {
+      background: linear-gradient(135deg, rgba(153, 27, 27, 0.98), rgba(220, 38, 38, 0.96));
+      border-color: #FCA5A5;
+    }
+    #rideCamAlertPill.is-cam-ahead {
+      background: linear-gradient(135deg, rgba(124, 45, 18, 0.96), rgba(180, 83, 9, 0.95));
+      border-color: #FCD34D;
+    }
+    .map-speed-sign-pin {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 3px solid #DC2626;
+      color: #0F172A;
+      font-size: 10px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 7px rgba(0,0,0,0.32);
+    }
   </style>
 </head>
 
@@ -1603,17 +1698,18 @@
         </button>
       </div>
 
-      <!-- Selected Route Summary + Remembered Avoidance Toggles + Fuel/Hazard Status -->
-      <div class="route-meta-pills no-scrollbar" style="justify-content:space-between;">
-        <div id="planMetaPills" style="display:flex;align-items:center;gap:5px;min-width:0;">
+      <!-- Selected Route Summary + Remembered Avoidance Toggles + Fuel/Camera/Hazard Status (Zero-Overlap Scroll Track) -->
+      <div class="route-meta-pills" style="justify-content:space-between;gap:8px;overflow:hidden;">
+        <div id="planMetaPills" class="no-scrollbar" style="display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow-x:auto;padding-right:4px;">
           <button type="button" id="quickAvoidGravel" class="avoid-pill-btn is-on" onclick="toggleRoadFilter('avoidGravel')" title="Toggle Avoid Gravel (Remembered)">✓ Sealed</button>
           <button type="button" id="quickAvoidHwy" class="avoid-pill-btn is-on" onclick="toggleRoadFilter('avoidHighways')" title="Toggle Avoid Motorways (Remembered)">✓ No M-Way</button>
-          <span id="metaFuelTag" class="meta-tag is-fuel" onclick="openOptionsSheet()">⛽ 0 Stops</span>
-          <span id="metaHazardTag" class="meta-tag is-alert hidden" onclick="openOptionsSheet()">⚠️ 0 Alerts</span>
+          <span id="metaCamTag" class="meta-tag hidden" style="background:rgba(124,58,237,0.14);color:#7C3AED;font-weight:700;cursor:pointer;" onclick="openOptionsSheet()">📷 0 Cams</span>
+          <span id="metaFuelTag" class="meta-tag is-fuel" style="cursor:pointer;" onclick="openOptionsSheet()">⛽ 0 Stops</span>
+          <span id="metaHazardTag" class="meta-tag is-alert hidden" style="cursor:pointer;" onclick="openOptionsSheet()">⚠️ 0 Alerts</span>
           <span id="statTime" class="hidden">-- min</span>
           <span id="statKm" class="hidden">-- km</span>
         </div>
-        <button type="button" onclick="openOptionsSheet()" style="font-size:11.5px;font-weight:700;color:var(--accent-blue);white-space:nowrap;flex-shrink:0;padding-left:4px;">
+        <button type="button" onclick="openOptionsSheet()" style="font-size:12px;font-weight:800;color:var(--accent-blue);white-space:nowrap;flex-shrink:0;padding:4px 9px;border-radius:9px;background:var(--glass-sub);border:1px solid var(--glass-border);">
           Details ›
         </button>
       </div>
@@ -1644,8 +1740,23 @@
       </div>
     </div>
 
-    <!-- B. Ride Mode Bottom Stack (Simulator Bar cleanly stacked above Trip Bar) -->
+    <!-- B. Ride Mode Bottom Stack (Speed Limit Sign + Avg Camera Tracker + Sim Bar + Trip Bar) -->
     <div id="rideBottomStack" class="hidden">
+
+      <!-- Posted NZ Speed Limit Sign + Live Upcoming Camera / Average-Speed Section Bar -->
+      <div id="rideSpeedCamRow">
+        <div id="rideSpeedLimitSign" class="nz-speed-sign tabular" title="Posted NZ Road Speed Limit (NSLR / OSM)">
+          100
+        </div>
+        <div id="rideCamAlertPill" class="hidden">
+          <div id="rideCamAlertTop" class="tabular" style="font-size:13.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            📷 SPEED CAMERA • 450 m
+          </div>
+          <div id="rideCamAlertSub" class="tabular" style="font-size:11.5px;font-weight:700;opacity:0.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;">
+            Posted Limit 80 km/h
+          </div>
+        </div>
+      </div>
 
       <!-- Optional Compact Simulator Scrubber Deck -->
       <div id="simDeck" class="glass-card hidden">
@@ -1654,6 +1765,7 @@
             <button type="button" id="simPlayBtn" class="sim-chip-btn is-active" onclick="toggleSimPlay()">❚❚</button>
             <button type="button" class="sim-chip-btn" onclick="triggerSimBrakeDecel()" title="Simulate Hard Braking Wake">Brake</button>
             <button type="button" class="sim-chip-btn" onclick="jumpToStraightBlackout()" title="Jump to Open Straight for OLED Sleep">Sleep</button>
+            <button type="button" class="sim-chip-btn" onclick="jumpToNextCameraInSim()" title="Jump to Next Speed Camera or Average Speed Zone" style="color:#7C3AED;">📷 Cam</button>
             <button type="button" id="simWarnBtn" class="sim-chip-btn" onclick="simulateLiveWarningUpdate()" style="color:var(--danger-red);">⚡ Warn</button>
           </div>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
@@ -1928,6 +2040,12 @@
             <span style="font-size:10px;opacity:0.8;">95m Snap</span>
           </button>
         </div>
+        <button type="button" id="camOverlaySheetBtn" class="toggle-tile is-on"
+                style="flex-direction:row;justify-content:space-between;padding:0 14px;min-height:46px;"
+                onclick="toggleMapCamerasAndLimits()">
+          <span>NZ Speed Limits, Cameras &amp; Avg Zones</span>
+          <span id="camOverlayStatusText" class="mono tabular">ON • NZTA</span>
+        </button>
         <button type="button" id="fullscreenSheetBtn" class="toggle-tile"
                 style="flex-direction:row;justify-content:space-between;padding:0 14px;min-height:46px;"
                 onclick="toggleForcedFullscreen()">
@@ -1956,12 +2074,50 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- 8. PURE #000000 OLED AUTO-DIM SAVER OVERLAY                           -->
+  <!-- 8. PURE #000000 OLED GLANCE SCREEN (Speed + Limit + Cameras + Avg Zone) -->
   <!-- ===================================================================== -->
   <div id="oledOverlay" class="is-awake" onclick="peekScreenWake()" role="button" aria-label="Tap to wake navigation screen">
-    <div id="oledSpeed" style="font-size:110px;font-weight:900;color:#E2E8F0;">0</div>
-    <div style="font-size:16px;color:#94A3B8;">km/h</div>
-    <div id="oledSleepSubtext" style="margin-top:20px;padding:0 20px;text-align:center;font-size:24px;font-weight:700;color:#CBD5E1;"></div>
+    <!-- Top Row: Giant Current Speed + Official NZ Red-Ring Speed Limit Sign -->
+    <div style="display:flex;align-items:center;justify-content:center;gap:22px;">
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div id="oledSpeed" class="tabular" style="font-size:104px;font-weight:900;line-height:0.95;color:#F8FAFC;">0</div>
+        <div style="font-size:15px;font-weight:700;color:#94A3B8;margin-top:4px;letter-spacing:0.06em;">KM/H</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
+        <div id="oledSpeedLimitSign" class="nz-speed-sign is-oled-large tabular">100</div>
+        <div style="font-size:11px;font-weight:800;color:#94A3B8;letter-spacing:0.08em;">LIMIT</div>
+      </div>
+    </div>
+
+    <!-- Active Point-to-Point Average Speed Section Live Fine-Prevention Card -->
+    <div id="oledAvgZoneCard" class="hidden" style="margin-top:18px;width:min(400px, calc(100vw - 32px));padding:14px 16px;border-radius:20px;background:#090D16;border:2px solid #10B981;text-align:center;">
+      <div id="oledAvgZoneHeader" class="mono tabular" style="font-size:12.5px;font-weight:800;letter-spacing:0.07em;color:#A7F3D0;text-transform:uppercase;">
+        ⏱️ AVG SPEED ZONE • END IN --
+      </div>
+      <div style="display:flex;align-items:baseline;justify-content:center;gap:12px;margin-top:6px;">
+        <span style="font-size:14px;font-weight:700;color:#94A3B8;">YOUR AVG</span>
+        <span id="oledAvgSpeedValue" class="tabular" style="font-size:44px;font-weight:900;line-height:1;color:#34D399;">0</span>
+        <span id="oledAvgLimitText" class="tabular" style="font-size:15px;font-weight:800;color:#CBD5E1;">/ 80 km/h</span>
+      </div>
+      <div style="width:100%;height:7px;border-radius:999px;background:#1E293B;overflow:hidden;margin-top:9px;">
+        <div id="oledAvgProgressBar" style="width:0%;height:100%;background:#10B981;transition:width 0.25s linear;"></div>
+      </div>
+      <div id="oledAvgAdviceText" class="tabular" style="margin-top:8px;font-size:14px;font-weight:800;color:#6EE7B7;">
+        SAFE • UNDER SECTION LIMIT
+      </div>
+    </div>
+
+    <!-- Upcoming Spot / Red-Light / Average-Speed Start Camera Alert Banner -->
+    <div id="oledCamAlertBox" class="hidden" style="margin-top:16px;width:min(400px, calc(100vw - 32px));padding:11px 16px;border-radius:18px;background:#271303;border:2px solid #F59E0B;text-align:center;">
+      <div id="oledCamAlertTitle" class="tabular" style="font-size:20px;font-weight:900;color:#FDE68A;">
+        📷 SPEED CAMERA IN 450 m
+      </div>
+      <div id="oledCamAlertSub" class="tabular" style="font-size:14px;font-weight:700;color:#FDBA74;margin-top:3px;">
+        Check speed • Posted limit 80 km/h
+      </div>
+    </div>
+
+    <div id="oledSleepSubtext" class="tabular" style="margin-top:18px;padding:0 20px;text-align:center;font-size:21px;font-weight:700;color:#CBD5E1;"></div>
   </div>
 
   <!-- ===================================================================== -->
@@ -2076,6 +2232,135 @@
       { name: "PAK'nSAVE Fuel Queenstown", brand: "PAKnSAVE", lat: -45.0099, lng: 168.7485, is247: true, octanes: [91, 95, 98] }
     ];
 
+    // Official NZTA Waka Kotahi Fixed Spot Speed & Red-Light Safety Cameras (nzta.govt.nz/fixed-safety-camera-locations)
+    const NZTA_FIXED_CAMERAS = [
+      // Northland
+      { id: "cam_kaiwaka", name: "SH1 Kaiwaka", suburb: "Kaiwaka", kind: "spot", limit: 80, lat: -36.178429, lng: 174.449490 },
+      { id: "cam_kamo", name: "SH1 Kamo", suburb: "Kamo", kind: "spot", limit: 60, lat: -35.650547, lng: 174.295622 },
+      { id: "cam_kawakawa", name: "SH1 Kawakawa", suburb: "Kawakawa", kind: "spot", limit: 50, lat: -35.373223, lng: 174.049951 },
+      // Auckland (including South Auckland, Franklin, Awhitu, Waiuku, Bombay, Karaka, Kingseat, Patumahoe)
+      { id: "cam_wellsford", name: "SH1 Wellsford", suburb: "Wellsford", kind: "spot", limit: 50, lat: -36.316471, lng: 174.538782 },
+      { id: "cam_dome", name: "SH1 Dome Valley", suburb: "Dome Valley", kind: "spot", limit: 80, lat: -36.351715, lng: 174.595823 },
+      { id: "cam_redbeach", name: "Hibiscus Coast Hwy & Millwater Pkwy", suburb: "Red Beach", kind: "redlight", limit: 60, lat: -36.613000, lng: 174.684843 },
+      { id: "cam_dairyflat", name: "Dairy Flat Highway", suburb: "Dairy Flat", kind: "spot", limit: 80, lat: -36.630709, lng: 174.655410 },
+      { id: "cam_lucas", name: "Dairy Flat Hwy Lucas Heights", suburb: "Lucas Heights", kind: "spot", limit: 80, lat: -36.717224, lng: 174.677066 },
+      { id: "cam_albany1", name: "Dairy Flat Hwy & Oteha Valley Rd", suburb: "Albany", kind: "redlight", limit: 50, lat: -36.726608, lng: 174.697710 },
+      { id: "cam_albany2", name: "Albany Expy & Mercari Way", suburb: "Albany", kind: "redlight", limit: 60, lat: -36.733279, lng: 174.707517 },
+      { id: "cam_coatesville", name: "Coatesville-Riverhead Hwy", suburb: "Coatesville", kind: "spot", limit: 80, lat: -36.737975, lng: 174.621610 },
+      { id: "cam_windsor", name: "East Coast Rd & Constellation Dr", suburb: "Windsor Park", kind: "redlight", limit: 50, lat: -36.744370, lng: 174.739520 },
+      { id: "cam_kumeu", name: "Old North Road", suburb: "Kumeu", kind: "spot", limit: 80, lat: -36.777229, lng: 174.577123 },
+      { id: "cam_glenfield", name: "Glenfield Rd & Kaipatiki Rd", suburb: "Glenfield", kind: "redlight", limit: 50, lat: -36.782463, lng: 174.720762 },
+      { id: "cam_takapuna", name: "Esmonde Rd & Fred Thomas Dr", suburb: "Takapuna", kind: "redlight", limit: 50, lat: -36.796787, lng: 174.765623 },
+      { id: "cam_waitakere", name: "Waitakere Road", suburb: "Waitakere", kind: "spot", limit: 80, lat: -36.844857, lng: 174.545163 },
+      { id: "cam_tamaki", name: "Tamaki Drive Parnell", suburb: "Parnell", kind: "spot", limit: 50, lat: -36.847725, lng: 174.788837 },
+      { id: "cam_orakei", name: "Ngapipi Road", suburb: "Ōrākei", kind: "spot", limit: 50, lat: -36.856564, lng: 174.810317 },
+      { id: "cam_cbd1", name: "Hobson St & Cook St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.851270, lng: 174.760078 },
+      { id: "cam_cbd2", name: "Union St & Nelson St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.854033, lng: 174.757917 },
+      { id: "cam_cbd3", name: "Newton Rd & Symonds St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.863567, lng: 174.760372 },
+      { id: "cam_greylynn1", name: "Ponsonby Rd & Karangahape Rd", suburb: "Grey Lynn", kind: "redlight", limit: 50, lat: -36.859408, lng: 174.752392 },
+      { id: "cam_greylynn2", name: "Great North Road Grey Lynn", suburb: "Grey Lynn", kind: "spot", limit: 50, lat: -36.867017, lng: 174.739946 },
+      { id: "cam_henderson1", name: "Lincoln Rd & Pomaria Rd", suburb: "Henderson", kind: "redlight", limit: 50, lat: -36.862350, lng: 174.629207 },
+      { id: "cam_teatatu", name: "Te Atatū Rd & McLeod Rd", suburb: "Te Atatū South", kind: "redlight", limit: 50, lat: -36.876589, lng: 174.646708 },
+      { id: "cam_henderson2", name: "Great North Road Henderson", suburb: "Henderson", kind: "spot", limit: 50, lat: -36.879898, lng: 174.636452 },
+      { id: "cam_waterview_n", name: "SH20 Waterview Tunnel North", suburb: "New Windsor", kind: "spot", limit: 80, lat: -36.881292, lng: 174.702692 },
+      { id: "cam_waterview_s", name: "SH20 Waterview Tunnel South", suburb: "New Windsor", kind: "spot", limit: 80, lat: -36.884064, lng: 174.702864 },
+      { id: "cam_sandringham", name: "Balmoral Rd & Sandringham Rd", suburb: "Sandringham", kind: "redlight", limit: 50, lat: -36.885416, lng: 174.738868 },
+      { id: "cam_remuera", name: "Green Lane East & Ascot Ave", suburb: "Remuera", kind: "redlight", limit: 50, lat: -36.886705, lng: 174.800701 },
+      { id: "cam_candia", name: "Candia Road", suburb: "Henderson Valley", kind: "spot", limit: 60, lat: -36.890585, lng: 174.594277 },
+      { id: "cam_ellerslie", name: "Main Hwy & Great South Rd", suburb: "Ellerslie", kind: "redlight", limit: 50, lat: -36.894302, lng: 174.799420 },
+      { id: "cam_avondale", name: "New North Rd & Blockhouse Bay Rd", suburb: "Avondale", kind: "redlight", limit: 50, lat: -36.896632, lng: 174.701437 },
+      { id: "cam_bucklands", name: "Pakuranga Rd & Aviemore Dr", suburb: "Bucklands Beach", kind: "redlight", limit: 50, lat: -36.897582, lng: 174.905981 },
+      { id: "cam_halfmoon", name: "Pakuranga Rd & Pigeon Mountain Rd", suburb: "Half Moon Bay", kind: "redlight", limit: 50, lat: -36.899183, lng: 174.901890 },
+      { id: "cam_rata", name: "Rata Street New Lynn", suburb: "New Lynn", kind: "spot", limit: 50, lat: -36.905635, lng: 174.679308 },
+      { id: "cam_gleneden", name: "West Coast Road", suburb: "Glen Eden", kind: "spot", limit: 50, lat: -36.909197, lng: 174.636851 },
+      { id: "cam_newlynn", name: "Great North Road New Lynn", suburb: "New Lynn", kind: "spot", limit: 50, lat: -36.909355, lng: 174.667928 },
+      { id: "cam_hillsborough", name: "Hillsborough Road", suburb: "Hillsborough", kind: "spot", limit: 50, lat: -36.923741, lng: 174.752784 },
+      { id: "cam_golflands", name: "Ti Rakau Dr & Te Irirangi Dr", suburb: "Golflands", kind: "redlight", limit: 60, lat: -36.928790, lng: 174.912010 },
+      { id: "cam_papatoetoe1", name: "Princes St & Church St", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.940175, lng: 174.846025 },
+      { id: "cam_easttamaki", name: "Te Irirangi Dr & Smales Rd", suburb: "East Tamaki", kind: "redlight", limit: 60, lat: -36.941756, lng: 174.908678 },
+      { id: "cam_otahuhu", name: "Great South Road Ōtāhuhu", suburb: "Ōtāhuhu", kind: "spot", limit: 50, lat: -36.954398, lng: 174.848658 },
+      { id: "cam_flatbush", name: "Te Irirangi Dr & Accent Dr", suburb: "Flat Bush", kind: "redlight", limit: 60, lat: -36.954590, lng: 174.904907 },
+      { id: "cam_otara1", name: "East Tamaki Rd & Bairds Rd", suburb: "Ōtara", kind: "redlight", limit: 50, lat: -36.962319, lng: 174.874408 },
+      { id: "cam_otara2", name: "East Tamaki Rd & Ōtara Rd", suburb: "Ōtara", kind: "redlight", limit: 50, lat: -36.962802, lng: 174.870127 },
+      { id: "cam_papatoetoe2", name: "Great South Rd & East Tamaki Rd", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.968302, lng: 174.859590 },
+      { id: "cam_mangere_e", name: "Buckland Rd & Massey Rd", suburb: "Mangere East", kind: "redlight", limit: 50, lat: -36.968340, lng: 174.822548 },
+      { id: "cam_mangere", name: "Massey Road Mangere", suburb: "Mangere", kind: "spot", limit: 50, lat: -36.977466, lng: 174.803271 },
+      { id: "cam_manukau1", name: "Great South Rd & Reagan Rd", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.981192, lng: 174.877436 },
+      { id: "cam_murphys", name: "Murphys Road Tōtara Park", suburb: "Tōtara Park", kind: "spot", limit: 60, lat: -36.986409, lng: 174.919524 },
+      { id: "cam_manukau2", name: "Great South Rd & Cavendish Dr", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.987320, lng: 174.881609 },
+      { id: "cam_papatoetoe3", name: "Cavendish Dr & Lambie Dr", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.989310, lng: 174.874047 },
+      { id: "cam_manukau3", name: "Lambie Dr & Manukau Station Rd", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.994796, lng: 174.874225 },
+      { id: "cam_manukau4", name: "Wiri Station Rd & Lambie Dr", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.997461, lng: 174.876164 },
+      { id: "cam_totara_mill", name: "Mill Road Tōtara Park", suburb: "Tōtara Park", kind: "spot", limit: 80, lat: -36.999782, lng: 174.925266 },
+      { id: "cam_mahia", name: "Mahia Road Wattle Downs", suburb: "Wattle Downs", kind: "spot", limit: 50, lat: -37.038829, lng: 174.886099 },
+      { id: "cam_ardmore", name: "Papakura-Clevedon Road", suburb: "Ardmore", kind: "spot", limit: 80, lat: -37.042450, lng: 174.978749 },
+      { id: "cam_karaka_lin", name: "Linwood Road Karaka", suburb: "Karaka", kind: "spot", limit: 80, lat: -37.106792, lng: 174.852024 },
+      { id: "cam_kingseat", name: "McKenzie Road Kingseat", suburb: "Kingseat", kind: "spot", limit: 80, lat: -37.137479, lng: 174.787539 },
+      { id: "cam_patumahoe", name: "Ostrich Road Patumahoe", suburb: "Patumahoe", kind: "spot", limit: 80, lat: -37.155965, lng: 174.858779 },
+      { id: "cam_bombay_mill", name: "Mill Road Bombay", suburb: "Bombay", kind: "spot", limit: 80, lat: -37.194201, lng: 174.975693 },
+      { id: "cam_waiuku_n", name: "Waiuku Road North (S000074)", suburb: "Waiuku", kind: "spot", limit: 80, lat: -37.217674, lng: 174.789431 },
+      { id: "cam_glenbrook_w", name: "Glenbrook-Waiuku Road", suburb: "Glenbrook", kind: "spot", limit: 80, lat: -37.225973, lng: 174.749171 },
+      { id: "cam_awhitu_kar", name: "Awhitu Road Karioitahi", suburb: "Karioitahi", kind: "spot", limit: 80, lat: -37.229079, lng: 174.701605 },
+      { id: "cam_waiuku_s", name: "Waiuku Road South (S000004)", suburb: "Waiuku", kind: "spot", limit: 80, lat: -37.250099, lng: 174.761343 },
+      // Waikato
+      { id: "cam_maramarua", name: "SH2 Maramarua", suburb: "Maramarua", kind: "spot", limit: 90, lat: -37.246016, lng: 175.202307 },
+      { id: "cam_waihi", name: "SH2 Waihi", suburb: "Waihi", kind: "spot", limit: 80, lat: -37.401722, lng: 175.816673 },
+      { id: "cam_waikino", name: "SH2 Waikino", suburb: "Waikino", kind: "spot", limit: 80, lat: -37.411936, lng: 175.778087 },
+      { id: "cam_raglan", name: "SH23 Raglan", suburb: "Raglan", kind: "spot", limit: 80, lat: -37.834477, lng: 174.922490 },
+      { id: "cam_tepoi", name: "SH29 Te Poi", suburb: "Te Poi", kind: "spot", limit: 100, lat: -37.882904, lng: 175.902772 },
+      { id: "cam_cambridge", name: "Cambridge Road", suburb: "Cambridge", kind: "spot", limit: 80, lat: -37.932033, lng: 175.429783 },
+      { id: "cam_otorohanga", name: "Ōtorohanga Road SH3", suburb: "Ōtorohanga", kind: "spot", limit: 100, lat: -38.161434, lng: 175.267588 },
+      // Taranaki & Manawatū-Whanganui
+      { id: "cam_mokoia", name: "SH3 Mokoia", suburb: "Mokoia", kind: "spot", limit: 100, lat: -39.629086, lng: 174.373697 },
+      { id: "cam_tiakitahuna", name: "SH56 Tiakitahuna", suburb: "Tiakitahuna", kind: "spot", limit: 100, lat: -40.405355, lng: 175.494354 },
+      // Wellington
+      { id: "cam_aotea", name: "Whitford Brown Avenue", suburb: "Aotea", kind: "spot", limit: 50, lat: -41.122463, lng: 174.858308 },
+      { id: "cam_korokoro", name: "SH2 Hutt Road Korokoro", suburb: "Korokoro", kind: "spot", limit: 80, lat: -41.225350, lng: 174.853939 },
+      { id: "cam_lowerhutt", name: "Wainui Road Lower Hutt", suburb: "Lower Hutt", kind: "spot", limit: 50, lat: -41.227978, lng: 174.916309 },
+      { id: "cam_ngauranga", name: "SH1 Ngāuranga Gorge", suburb: "Ngāuranga", kind: "spot", limit: 80, lat: -41.234247, lng: 174.807244 },
+      { id: "cam_gracefield", name: "Wainuiomata Road", suburb: "Gracefield", kind: "spot", limit: 60, lat: -41.243898, lng: 174.923170 },
+      { id: "cam_thorndon", name: "SH1 Thorndon Urban Mwy", suburb: "Thorndon", kind: "spot", limit: 80, lat: -41.272157, lng: 174.777341 },
+      { id: "cam_tearo", name: "SH1 Karo Drive", suburb: "Te Aro", kind: "redlight", limit: 50, lat: -41.296281, lng: 174.772107 },
+      // Canterbury, Otago & Southland
+      { id: "cam_sydenham1", name: "Moorhouse Ave & Manchester St", suburb: "Sydenham", kind: "redlight", limit: 50, lat: -43.539749, lng: 172.639199 },
+      { id: "cam_sydenham2", name: "Moorhouse Ave & Madras St", suburb: "Sydenham", kind: "redlight", limit: 50, lat: -43.539746, lng: 172.642046 },
+      { id: "cam_springston", name: "Leeston Road Springston", suburb: "Springston", kind: "spot", limit: 80, lat: -43.660227, lng: 172.419931 },
+      { id: "cam_temuka", name: "SH1 Temuka", suburb: "Temuka", kind: "spot", limit: 100, lat: -44.258444, lng: 171.273039 },
+      { id: "cam_oamaru", name: "Wansbeck Street Oamaru", suburb: "Oamaru", kind: "spot", limit: 50, lat: -45.102103, lng: 170.952438 },
+      { id: "cam_dunedin_c", name: "MacLaggan Street", suburb: "Dunedin", kind: "spot", limit: 50, lat: -45.877703, lng: 170.498166 },
+      { id: "cam_dunedin_s", name: "King Edward Street", suburb: "South Dunedin", kind: "spot", limit: 50, lat: -45.890580, lng: 170.496126 },
+      { id: "cam_dunedin_mwy", name: "SH1 Dunedin Southern Motorway", suburb: "Dunedin", kind: "spot", limit: 100, lat: -45.902138, lng: 170.448715 },
+      { id: "cam_otatara", name: "Ōtātara Road Southland", suburb: "Ōtātara", kind: "spot", limit: 70, lat: -46.402449, lng: 168.298669 }
+    ];
+
+    // Official NZTA Waka Kotahi Point-to-Point Average Speed Safety Camera Corridors (Exact Camera A & B/C/D Gates)
+    const NZTA_AVG_SPEED_CORRIDORS = [
+      { id: "avg_kaitaia_ab", name: "Kaitaia-Awaroa Rd (Sec 1)", limit: 80, camA: { lat: -35.129501, lng: 173.250187, label: "Cam A" }, camB: { lat: -35.154689, lng: 173.230596, label: "Cam B" } },
+      { id: "avg_kaitaia_bc", name: "Kaitaia-Awaroa Rd (Sec 2)", limit: 80, camA: { lat: -35.154689, lng: 173.230596, label: "Cam B" }, camB: { lat: -35.160909, lng: 173.211435, label: "Cam C" } },
+      { id: "avg_kaitaia_cd", name: "Kaitaia-Awaroa Rd (Sec 3)", limit: 80, camA: { lat: -35.160909, lng: 173.211435, label: "Cam C" }, camB: { lat: -35.171710, lng: 173.158983, label: "Cam D" } },
+      { id: "avg_matakana", name: "Matakana Road (Warkworth)", limit: 80, camA: { lat: -36.381443, lng: 174.662872, label: "Cam A" }, camB: { lat: -36.367498, lng: 174.707304, label: "Cam B" } },
+      { id: "avg_pinevalley", name: "Pine Valley Road (Dairy Flat)", limit: 80, camA: { lat: -36.632912, lng: 174.617412, label: "Cam A" }, camB: { lat: -36.625879, lng: 174.648335, label: "Cam B" } },
+      { id: "avg_kahikatea", name: "Kahikatea Flat Rd (Waitoki)", limit: 80, camA: { lat: -36.640388, lng: 174.563899, label: "Cam A" }, camB: { lat: -36.643479, lng: 174.631107, label: "Cam B" } },
+      { id: "avg_eastcoast", name: "East Coast Road (Redvale)", limit: 80, camA: { lat: -36.675162, lng: 174.686483, label: "Cam A" }, camB: { lat: -36.693860, lng: 174.707431, label: "Cam B" } },
+      { id: "avg_whitford", name: "Whitford Road", limit: 80, camA: { lat: -36.922501, lng: 174.933412, label: "Cam A" }, camB: { lat: -36.945070, lng: 174.959009, label: "Cam B" } },
+      { id: "avg_glenbrook_e", name: "Glenbrook Rd East (Karaka/Kingseat)", limit: 80, camA: { lat: -37.166933, lng: 174.810206, label: "Cam A" }, camB: { lat: -37.143163, lng: 174.875309, label: "Cam B" } },
+      { id: "avg_glenbrook_w", name: "Glenbrook Rd West", limit: 80, camA: { lat: -37.1748873, lng: 174.7890976, label: "Cam A" }, camB: { lat: -37.188864, lng: 174.766417, label: "Cam B" } },
+      { id: "avg_sh2_pokeno", name: "SH2 Pōkeno to Mangatāwhiri", limit: 100, camA: { lat: -37.226918, lng: 175.025847, label: "Cam B" }, camB: { lat: -37.216770, lng: 175.095081, label: "Cam A" } },
+      { id: "avg_sh26_morrins", name: "SH26 Hamilton to Morrinsville", limit: 100, camA: { lat: -37.779810, lng: 175.397190, label: "Cam B" }, camB: { lat: -37.672631, lng: 175.480692, label: "Cam A" } },
+      { id: "avg_sh2_matata", name: "SH2 Matatā Coast", limit: 100, camA: { lat: -37.834900, lng: 176.598010, label: "Cam A" }, camB: { lat: -37.878729, lng: 176.728236, label: "Cam B" } },
+      { id: "avg_sh5_tumunui", name: "SH5 Tumunui (Rotorua South)", limit: 100, camA: { lat: -38.180551, lng: 176.250324, label: "Cam A" }, camB: { lat: -38.303871, lng: 176.368983, label: "Cam B" } },
+      { id: "avg_sh2_tehauke", name: "SH2 Te Hauke to Pakipaki", limit: 100, camA: { lat: -39.699905, lng: 176.793392, label: "Cam A" }, camB: { lat: -39.775988, lng: 176.686759, label: "Cam B" } },
+      { id: "avg_sh1_bulls", name: "SH1 Hunterville to Bulls", limit: 100, camA: { lat: -39.954667, lng: 175.562143, label: "Cam A" }, camB: { lat: -40.168319, lng: 175.391351, label: "Cam B" } },
+      { id: "avg_sh1_sanson", name: "SH1 Foxton to Sanson", limit: 100, camA: { lat: -40.451161, lng: 175.294677, label: "Cam A" }, camB: { lat: -40.226514, lng: 175.418087, label: "Cam B" } },
+      { id: "avg_sh2_upperhutt", name: "SH2 Brown Owl to Te Mārua", limit: 80, camA: { lat: -41.106774, lng: 175.098155, label: "Cam A" }, camB: { lat: -41.090347, lng: 175.138533, label: "Cam B" } },
+      { id: "avg_sh8_tekapo", name: "SH8 Lake Tekapo to Simon's Pass", limit: 100, camA: { lat: -44.000889, lng: 170.440915, label: "Cam A" }, camB: { lat: -44.183830, lng: 170.310145, label: "Cam B" } },
+      { id: "avg_sh8_twizel", name: "SH8 / SH80 to Twizel", limit: 100, camA: { lat: -44.193220, lng: 170.121497, label: "Cam C" }, camB: { lat: -44.238032, lng: 170.116498, label: "Cam D" } },
+      { id: "avg_sh1_waihola", name: "SH1 Allanton to Waihola", limit: 100, camA: { lat: -45.922477, lng: 170.257433, label: "Cam A" }, camB: { lat: -46.021019, lng: 170.098328, label: "Cam B" } },
+      { id: "avg_sh6_kingston", name: "SH6 Kingston to Five Rivers", limit: 100, camA: { lat: -45.339452, lng: 168.722622, label: "Cam B" }, camB: { lat: -45.618861, lng: 168.461618, label: "Cam A" } }
+    ];
+
+    const NZTA_NSLR_QUERY_URL = 'https://services.arcgis.com/CXBb7LAjgIIdcsPt/arcgis/rest/services/SpeedLimitZoneFull__View/FeatureServer/0/query';
+
     const BASELINE_PASS_CAUTIONS = [
       { id: "coro_grit", type: "grit", code: "SH25 CHIPSEAL", detail: "Loose Seal & Coastal Grit Zone • Thames Coast SH25", lat: -37.0412, lng: 175.5170 },
       { id: "rimu_wind", type: "wind", code: "REMUTAKA X-WIND", detail: "Exposed Summit Crosswind Zone • SH2 Remutaka Hill", lat: -41.1118, lng: 175.2268 },
@@ -2172,6 +2457,20 @@
       maneuvers: [],
       fuelStops: [],
       activeHazards: [],
+
+      showCamerasAndLimits: true,
+      routeSpotCameras: [],
+      routeAvgZones: [],
+      routeSpeedSegments: [],
+      routeSpeedChangePins: [],
+      currentSpeedLimitKmh: 100,
+      nslrCellCache: {},
+      lastNslrPollAt: 0,
+      lastNslrCellKey: '',
+      speedProfileAbortCtrl: null,
+      activeAvgSession: null, // { zoneId, name, limitKmh, startMeters, endMeters, entryWallMs, simElapsedSec, lastSimM, avgKmh, overWarned }
+      recentClearedAvgZone: null, // { name, avgKmh, limitKmh, untilMs }
+      spokenCameraStageMap: {},
 
       domMarkers: [],
       riderMarker: null,
@@ -2318,6 +2617,7 @@
         if (typeof p.imuEnabled === 'boolean') state.imuEnabled = p.imuEnabled;
         if (['smooth', 'loose', 'tight'].includes(p.gpsFilterMode)) state.gpsFilterMode = p.gpsFilterMode;
         if (['all', 'alerts', 'off'].includes(p.voiceMode)) state.voiceMode = p.voiceMode;
+        if (typeof p.showCamerasAndLimits === 'boolean') state.showCamerasAndLimits = p.showCamerasAndLimits;
         if (['day', 'night', 'topo', 'sat'].includes(p.styleMode)) state.styleMode = p.styleMode;
         if (['3d', '2d', 'north'].includes(p.camMode)) state.camMode = p.camMode;
         if (Array.isArray(p.cachedPackIds)) {
@@ -2346,6 +2646,7 @@
           imuEnabled: state.imuEnabled,
           gpsFilterMode: state.gpsFilterMode,
           voiceMode: state.voiceMode,
+          showCamerasAndLimits: state.showCamerasAndLimits,
           styleMode: state.styleMode,
           camMode: state.camMode,
           cachedPackIds: state.offlinePacks.filter(pk => pk.cached).map(pk => pk.id)
@@ -2529,6 +2830,8 @@
         state._appliedTurnSig = '';
         state._appliedTravM = -1;
         state._appliedRejSig = '';
+        state._appliedAvgZoneSig = '';
+        state._appliedAllCamsSig = '';
         ensureCustomRouteLayers();
         syncAllGeoJsonSources();
       });
@@ -2643,7 +2946,7 @@
     function ensureCustomRouteLayers() {
       if (!state.map) return;
       try {
-        const srcDefs = ['route-alt-0-src', 'route-alt-1-src', 'route-traveled-src', 'route-active-src', 'turn-highlight-src', 'rejoin-src'];
+        const srcDefs = ['route-alt-0-src', 'route-alt-1-src', 'route-traveled-src', 'route-active-src', 'avg-zone-src', 'turn-highlight-src', 'rejoin-src'];
         srcDefs.forEach(id => {
           if (!state.map.getSource(id)) {
             state.map.addSource(id, {
@@ -2778,7 +3081,63 @@
           });
         }
 
-        // 6. Offline Non-Destructive Rejoin Vector (Dashed Cyan)
+        // 6. Point-to-Point Average Speed Camera Enforcement Corridor (High-Contrast Violet + Amber Dashed Core)
+        if (!state.map.getLayer('avg-zone-casing')) {
+          state.map.addLayer({
+            id: 'avg-zone-casing',
+            type: 'line',
+            source: 'avg-zone-src',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#7C3AED',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 8, 9.5, 14, 13, 17, 17],
+              'line-opacity': 0.92
+            }
+          });
+        }
+        if (!state.map.getLayer('avg-zone-core')) {
+          state.map.addLayer({
+            id: 'avg-zone-core',
+            type: 'line',
+            source: 'avg-zone-src',
+            layout: { 'line-cap': 'butt', 'line-join': 'round' },
+            paint: {
+              'line-color': '#FBBF24',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 8, 4.2, 14, 6.2, 17, 8.5],
+              'line-dasharray': [2, 1.6],
+              'line-opacity': 0.98
+            }
+          });
+        }
+
+        // 7. Nationwide NZTA Spot, Red-Light & Average-Speed Camera Gates WebGL Point Source (60 FPS, 0 DOM Lag)
+        if (!state.map.getSource('all-cameras-src')) {
+          state.map.addSource('all-cameras-src', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] }
+          });
+        }
+        if (!state.map.getLayer('all-cameras-circle')) {
+          state.map.addLayer({
+            id: 'all-cameras-circle',
+            type: 'circle',
+            source: 'all-cameras-src',
+            minzoom: 8.5,
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8.5, 4.5, 12, 7.5, 16, 10.5],
+              'circle-color': [
+                'match', ['get', 'camKind'],
+                'avg', '#7C3AED',
+                'redlight', '#EA580C',
+                '#DC2626'
+              ],
+              'circle-stroke-width': 2.2,
+              'circle-stroke-color': '#FFFFFF'
+            }
+          });
+        }
+
+        // 8. Offline Non-Destructive Rejoin Vector (Dashed Cyan)
         if (!state.map.getLayer('rejoin-layer')) {
           state.map.addLayer({
             id: 'rejoin-layer',
@@ -2859,6 +3218,20 @@
         if (state.turnHighlightCoords && state.turnHighlightCoords.length > 1) {
           state.leafletLayers.turn = L.polyline(state.turnHighlightCoords, { color: '#FF9F0A', weight: 8, opacity: 0.96 }).addTo(state.map);
         }
+        if (state.leafletLayers.avgZones) {
+          state.leafletLayers.avgZones.forEach(l => state.map.removeLayer(l));
+        }
+        state.leafletLayers.avgZones = [];
+        if (state.showCamerasAndLimits && state.routeAvgZones.length) {
+          state.routeAvgZones.forEach(z => {
+            if (z.sliceCoords && z.sliceCoords.length > 1) {
+              state.leafletLayers.avgZones.push(
+                L.polyline(z.sliceCoords, { color: '#7C3AED', weight: 10, opacity: 0.88 }).addTo(state.map),
+                L.polyline(z.sliceCoords, { color: '#FBBF24', weight: 5, dashArray: '8,6', opacity: 0.96 }).addTo(state.map)
+              );
+            }
+          });
+        }
         if (state.rejoinCoords && state.rejoinCoords.length > 1) {
           state.leafletLayers.rejoin = L.polyline(state.rejoinCoords, { color: '#06B6D4', weight: 4, dashArray: '8,8', opacity: 0.95 }).addTo(state.map);
         }
@@ -2905,6 +3278,29 @@
           const split = splitRouteAtMeters(travM);
           travSrc.setData(toGeoJsonLine(split.traveled));
           state._appliedTravM = travM;
+        }
+
+        const avgSrc = state.map.getSource('avg-zone-src');
+        const avgSig = state.showCamerasAndLimits
+          ? state.routeAvgZones.map(z => `${z.id}:${Math.round(z.startMeters)}-${Math.round(z.endMeters)}`).join('|') || 'empty'
+          : 'off';
+        if (avgSrc && state._appliedAvgZoneSig !== avgSig) {
+          const multiCoords = (state.showCamerasAndLimits ? state.routeAvgZones : [])
+            .filter(z => z.sliceCoords && z.sliceCoords.length > 1)
+            .map(z => z.sliceCoords.map(pt => [pt[1], pt[0]]));
+          avgSrc.setData({
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'MultiLineString', coordinates: multiCoords }
+          });
+          state._appliedAvgZoneSig = avgSig;
+        }
+
+        const allCamsSrc = state.map.getSource('all-cameras-src');
+        const camsSig = state.showCamerasAndLimits ? `on:${NZTA_FIXED_CAMERAS.length}` : 'off';
+        if (allCamsSrc && state._appliedAllCamsSig !== camsSig) {
+          allCamsSrc.setData(state.showCamerasAndLimits ? buildAllNzCamerasGeoJson() : { type: 'FeatureCollection', features: [] });
+          state._appliedAllCamsSig = camsSig;
         }
 
         const rejSig = state.rejoinCoords ? `${state.rejoinCoords[0][0].toFixed(4)},${state.rejoinCoords[0][1].toFixed(4)}` : 'none';
@@ -2963,7 +3359,50 @@
         state.domMarkers.push(addOverlayPin(fuelEl, st.lat, st.lng, 90, 26));
       });
 
-      // Planning Mode Hazard Pills (hidden during Ride Mode because warnings use pure-visual fullscreen flash!)
+      // Route-Matched Speed Limits, Spot Cameras & Point-to-Point Average Speed START / END Gates
+      if (state.showCamerasAndLimits) {
+        // 1. Key Posted Speed-Limit Change Signs along Route (Red-Ring NZ Speed Signs)
+        state.routeSpeedChangePins.forEach(sp => {
+          const spEl = document.createElement('div');
+          spEl.className = 'map-speed-sign-pin tabular';
+          spEl.textContent = String(sp.limitKmh);
+          spEl.title = `Posted Speed Limit: ${sp.limitKmh} km/h`;
+          state.domMarkers.push(addOverlayPin(spEl, sp.lat, sp.lng, 26, 26));
+        });
+
+        // 2. Fixed Spot & Red-Light Safety Cameras on Active Route
+        state.routeSpotCameras.forEach(cam => {
+          const camEl = document.createElement('div');
+          camEl.className = 'map-badge-pill tabular';
+          camEl.style.background = cam.kind === 'redlight' ? '#EA580C' : '#DC2626';
+          camEl.style.color = '#FFFFFF';
+          camEl.textContent = `📷 ${cam.limit || 80}`;
+          camEl.title = `${cam.name} (${cam.kind === 'redlight' ? 'Red-Light/Speed' : 'Spot Speed'} • ${cam.limit} km/h)`;
+          state.domMarkers.push(addOverlayPin(camEl, cam.lat, cam.lng, 64, 26));
+        });
+
+        // 3. Point-to-Point Average Speed Zone START & END Gate Markers
+        state.routeAvgZones.forEach(z => {
+          const startGate = document.createElement('div');
+          startGate.className = 'map-badge-pill tabular';
+          startGate.style.background = '#7C3AED';
+          startGate.style.color = '#FFFFFF';
+          startGate.textContent = `⏱️ AVG START (${z.limitKmh})`;
+          startGate.title = `${z.name} — Average Speed Zone Start (${z.limitKmh} km/h)`;
+          state.domMarkers.push(addOverlayPin(startGate, z.startLat, z.startLng, 128, 26));
+
+          const endGate = document.createElement('div');
+          endGate.className = 'map-badge-pill tabular';
+          endGate.style.background = '#1E1B4B';
+          endGate.style.color = '#FDE68A';
+          endGate.style.borderColor = '#A78BFA';
+          endGate.textContent = `🏁 AVG END`;
+          endGate.title = `${z.name} — Average Speed Zone End (${((z.endMeters - z.startMeters) / 1000).toFixed(1)} km section)`;
+          state.domMarkers.push(addOverlayPin(endGate, z.endLat, z.endLng, 98, 26));
+        });
+      }
+
+      // Planning Mode Hazard Pills (hidden during Ride Mode because warnings use banner flash)
       if (!state.navActive) {
         state.activeHazards.forEach(hz => {
           const sym = hz.type === 'wind' ? '💨' : hz.type === 'ice' ? '❄️' : hz.type === 'rain' ? '🌧️' : '⚠️';
@@ -3188,9 +3627,13 @@
               state.speedKmh = Math.max(0, state.speedKmh - 85 * dt);
             } else {
               const evtNow = nextNavEvent(state.simMeters);
-              const targetSpd = evtNow.awayMeters < 180 ? 48 : evtNow.awayMeters < 480 ? 74 : 96;
+              const postedHere = getPostedSpeedLimitAtMeters(state.simMeters) || 100;
+              const cruiseTarget = Math.min(postedHere, 100);
+              const targetSpd = evtNow.awayMeters < 180 ? Math.min(48, cruiseTarget) : evtNow.awayMeters < 480 ? Math.min(72, cruiseTarget) : cruiseTarget;
               state.speedKmh += (targetSpd - state.speedKmh) * Math.min(1, dt * 3.5);
-              state.simMeters = Math.min(state.totalMeters, state.simMeters + (state.speedKmh / 3.6) * dt * state.simSpeed);
+              const dMeters = (state.speedKmh / 3.6) * dt * state.simSpeed;
+              state.simMeters = Math.min(state.totalMeters, state.simMeters + dMeters);
+              accumulateSimAvgZoneTime(state.simMeters, dt * state.simSpeed);
             }
           }
 
@@ -3391,6 +3834,20 @@
       if (state.navActive || !e || !e.lngLat) return;
       const lat = +e.lngLat.lat.toFixed(5);
       const lng = +e.lngLat.lng.toFixed(5);
+
+      if (state.showCamerasAndLimits && state.engine === 'maplibre' && state.map && e.point) {
+        try {
+          const hits = state.map.queryRenderedFeatures(
+            [[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]],
+            { layers: ['all-cameras-circle'] }
+          );
+          if (hits && hits.length > 0 && hits[0].properties) {
+            const pr = hits[0].properties;
+            toast(`📷 ${pr.title} (${pr.subtitle})`);
+            return;
+          }
+        } catch (err) {}
+      }
 
       const tappedAltIdx = findTappedAlternateCandidate(lat, lng);
       if (tappedAltIdx >= 0) {
@@ -4355,6 +4812,7 @@
       syncImuButton();
       syncGpsFilterButtons();
       syncVoiceButtons();
+      syncCameraOverlayButton();
       syncSearchPillSummary();
     }
 
@@ -5056,6 +5514,16 @@
         state.knownHazardSignatures[h.id] = `${h.code}|${Math.round(h.distMeters / 500)}`;
       });
 
+      // Match official NZTA Fixed Cameras & Point-to-Point Average Speed Start/End Gates along active route
+      if (!cand.camerasResolved) {
+        cand.camerasResolved = matchCamerasAndAvgZonesOnRoute(activeRes.coords, activeRes.cumDist);
+      }
+      state.routeSpotCameras = cand.camerasResolved.spotCameras;
+      state.routeAvgZones = cand.camerasResolved.avgZones;
+      state.routeSpeedSegments = cand.speedSegments || [];
+      state.routeSpeedChangePins = cand.speedChangePins || [];
+      state.currentSpeedLimitKmh = getPostedSpeedLimitAtMeters(state.navActive ? state.simMeters : 0);
+
       persistActiveRouteOffline();
       renderRouteCandidatesGrid();
       syncAllGeoJsonSources();
@@ -5064,6 +5532,9 @@
       if (shouldFitOverview && !state.navActive) {
         fitRouteOverview(true);
       }
+
+      // Non-blocking background enrichment: Valhalla/OSM edge speed limits + Official NZTA NSLR legal speed limits
+      resolveRouteSpeedLimitsAsync(cand, activeRes.coords, activeRes.cumDist, idx);
     }
 
     function formatCompactDuration(totalSeconds) {
@@ -5135,6 +5606,20 @@
       if (fuelTag) {
         fuelTag.textContent = state.fuelWarningNote ? '⚠️ Fuel gap' : `⛽ ${state.fuelStops.length} ${state.fuelStops.length === 1 ? 'Stop' : 'Stops'}`;
       }
+      const camTag = document.getElementById('metaCamTag');
+      if (camTag) {
+        const sc = state.routeSpotCameras.length;
+        const az = state.routeAvgZones.length;
+        if (sc > 0 || az > 0) {
+          const parts = [];
+          if (az > 0) parts.push(`${az} Avg ${az === 1 ? 'Zone' : 'Zones'}`);
+          if (sc > 0) parts.push(`${sc} ${sc === 1 ? 'Cam' : 'Cams'}`);
+          camTag.textContent = `📷 ${parts.join(' • ')}`;
+          camTag.classList.remove('hidden');
+        } else {
+          camTag.classList.add('hidden');
+        }
+      }
       const hzTag = document.getElementById('metaHazardTag');
       if (hzTag) {
         if (state.activeHazards.length > 0) {
@@ -5173,6 +5658,16 @@
       if (state.fuelWarningNote) {
         lines.push(`<div style="color:var(--danger-red);">⚠️ ${escapeHtml(state.fuelWarningNote)}</div>`);
       }
+      state.routeAvgZones.forEach(z => {
+        const sKm = (z.startMeters / 1000).toFixed(1);
+        const eKm = (z.endMeters / 1000).toFixed(1);
+        const lenKm = Math.max(0.2, (z.endMeters - z.startMeters) / 1000).toFixed(1);
+        lines.push(`<div style="color:#7C3AED;font-weight:700;">⏱️ ${sKm}–${eKm} km (${lenKm} km): ${escapeHtml(z.name)} Avg Speed Zone (${z.limitKmh} km/h)</div>`);
+      });
+      state.routeSpotCameras.forEach(c => {
+        const atKm = (c.distMeters / 1000).toFixed(1);
+        lines.push(`<div style="color:#DC2626;">📷 ${atKm} km: ${escapeHtml(c.name)} (${c.kind === 'redlight' ? 'Red-Light/Speed' : 'Spot Speed'} • ${c.limit} km/h)</div>`);
+      });
       state.activeHazards.forEach(h => {
         const atKm = Math.round((h.distMeters || 0) / 1000);
         lines.push(`<div style="color:var(--danger-red);">⚡ ${atKm} km: ${escapeHtml(h.code)} — ${escapeHtml(h.detail || 'Route caution')}</div>`);
@@ -6159,12 +6654,20 @@
       updateTurnHighlightCoords(traveledM, evt);
       syncAllGeoJsonSources();
 
+      // Update Posted Speed Limit (NSLR live + route profile), Camera Countdown & Point-to-Point Average Speed Section
+      updateSpeedLimitAndCameraTelemetry(lat, lng, traveledM, speedKmh);
+
       // Google Maps / Apple iOS Maps Multi-Stage Turn-by-Turn Voice Guidance
       updateVoiceGuidance(traveledM, speedKmh, pair);
 
-      document.getElementById('oledSpeed').textContent = Math.round(speedKmh);
+      const roundSpd = Math.round(speedKmh);
+      const limitKmh = state.currentSpeedLimitKmh || 100;
+      const isOverPosted = roundSpd > limitKmh + 2;
+      const oledSpdEl = document.getElementById('oledSpeed');
+      oledSpdEl.textContent = roundSpd;
+      oledSpdEl.style.color = isOverPosted ? '#F87171' : '#F8FAFC';
 
-      // Glance screen logic
+      // Glance screen logic (Dimmed screen stays #000000 while displaying Speed Limit, Upcoming Camera & Live Average Speed!)
       const isStoppedOrBraking = speedKmh <= 6 || Date.now() < state.brakeUntil;
       const isWithinWake = evt.awayMeters <= wakeMeters;
       const isLowFuel = leftKm <= 25;
@@ -7687,7 +8190,14 @@
       return `${lead}, ${clause}.`;
     }
 
+    function resetCameraTrackingState() {
+      state.activeAvgSession = null;
+      state.recentClearedAvgZone = null;
+      state.spokenCameraStageMap = {};
+    }
+
     function resetVoiceGuidanceState(suppressDeparture = false) {
+      resetCameraTrackingState();
       const stagesByKey = {};
       // Pre-mark any maneuvers already behind current position if starting mid-route
       state.voiceTracker = {
@@ -7895,6 +8405,686 @@
       let t;
       el.addEventListener('pointerdown', () => { toast('Keep holding…'); t = setTimeout(action, 800); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => el.addEventListener(n, () => clearTimeout(t)));
+    }
+
+    // =========================================================================
+    // 14. NZTA NATIONAL SPEED LIMIT REGISTER (NSLR), SAFETY CAMERAS &
+    //     POINT-TO-POINT AVERAGE SPEED CAMERA SECTION TRACKER
+    // =========================================================================
+    function toggleMapCamerasAndLimits() {
+      state.showCamerasAndLimits = !state.showCamerasAndLimits;
+      syncCameraOverlayButton();
+      savePrefs();
+      syncAllGeoJsonSources();
+      syncDomMarkers();
+      toast(state.showCamerasAndLimits ? 'Speed Limits & NZTA Cameras Shown' : 'Map Camera Markers Hidden');
+    }
+
+    function syncCameraOverlayButton() {
+      const btn = document.getElementById('camOverlaySheetBtn');
+      const txt = document.getElementById('camOverlayStatusText');
+      if (!btn || !txt) return;
+      btn.className = state.showCamerasAndLimits ? 'toggle-tile is-on' : 'toggle-tile';
+      txt.textContent = state.showCamerasAndLimits ? 'ON • NZTA' : 'HIDDEN';
+    }
+
+    function buildAllNzCamerasGeoJson() {
+      const features = [];
+      NZTA_FIXED_CAMERAS.forEach(c => {
+        features.push({
+          type: 'Feature',
+          properties: {
+            camKind: c.kind,
+            title: c.name,
+            subtitle: `${c.kind === 'redlight' ? 'Red-Light & Speed' : 'Spot Speed'} • ${c.limit} km/h`
+          },
+          geometry: { type: 'Point', coordinates: [c.lng, c.lat] }
+        });
+      });
+      NZTA_AVG_SPEED_CORRIDORS.forEach(z => {
+        [
+          { pt: z.camA, gate: z.camA.label || 'Cam A' },
+          { pt: z.camB, gate: z.camB.label || 'Cam B' }
+        ].forEach(g => {
+          features.push({
+            type: 'Feature',
+            properties: {
+              camKind: 'avg',
+              title: `${z.name} (${g.gate})`,
+              subtitle: `Average Speed Zone Gate • ${z.limit} km/h`
+            },
+            geometry: { type: 'Point', coordinates: [g.pt.lng, g.pt.lat] }
+          });
+        });
+      });
+      return { type: 'FeatureCollection', features };
+    }
+
+    function snapToValidNzSpeedLimit(val) {
+      const num = parseFloat(val);
+      if (!isFinite(num) || num < 8 || num > 130) return null;
+      const valid = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+      let best = 100, minDiff = Infinity;
+      valid.forEach(v => {
+        const d = Math.abs(v - num);
+        if (d < minDiff) { minDiff = d; best = v; }
+      });
+      return best;
+    }
+
+    function matchCamerasAndAvgZonesOnRoute(coords, cumDist) {
+      if (!coords || coords.length < 2) return { spotCameras: [], avgZones: [] };
+
+      // 1. Fixed Spot & Red-Light Cameras lying directly on active route (<= 90m cross-track)
+      const spotCameras = [];
+      NZTA_FIXED_CAMERAS.forEach(cam => {
+        const m = projectOntoRouteSegments(coords, cumDist, cam.lat, cam.lng);
+        if (m.crossTrackMeters <= 90) {
+          spotCameras.push({
+            ...cam,
+            distMeters: m.alongMeters,
+            snappedLat: m.snappedLat,
+            snappedLng: m.snappedLng
+          });
+        }
+      });
+      spotCameras.sort((a, b) => a.distMeters - b.distMeters);
+
+      // 2. Point-to-Point Average Speed Corridors (direction-aware: whichever gate rider hits first = START, second = END!)
+      const avgZones = [];
+      const totalM = cumDist[cumDist.length - 1] || 0;
+      const sliceBetween = (sM, eM) => {
+        const a = Math.max(0, sM), b = Math.min(totalM, eM);
+        if (b <= a + 10) return [];
+        const pts = [pointAtMeters(coords, cumDist, a)];
+        for (let i = 0; i < coords.length; i++) {
+          if (cumDist[i] > a + 1 && cumDist[i] < b - 1) pts.push(coords[i]);
+        }
+        pts.push(pointAtMeters(coords, cumDist, b));
+        return pts;
+      };
+
+      NZTA_AVG_SPEED_CORRIDORS.forEach(cor => {
+        const mA = projectOntoRouteSegments(coords, cumDist, cor.camA.lat, cor.camA.lng);
+        const mB = projectOntoRouteSegments(coords, cumDist, cor.camB.lat, cor.camB.lng);
+        if (mA.crossTrackMeters <= 145 && mB.crossTrackMeters <= 145 && Math.abs(mB.alongMeters - mA.alongMeters) >= 350) {
+          const forward = mA.alongMeters < mB.alongMeters;
+          const startM = forward ? mA.alongMeters : mB.alongMeters;
+          const endM = forward ? mB.alongMeters : mA.alongMeters;
+          const sGate = forward ? mA : mB;
+          const eGate = forward ? mB : mA;
+          avgZones.push({
+            id: cor.id,
+            name: cor.name,
+            limitKmh: cor.limit,
+            startMeters: startM,
+            endMeters: endM,
+            startLat: sGate.snappedLat,
+            startLng: sGate.snappedLng,
+            endLat: eGate.snappedLat,
+            endLng: eGate.snappedLng,
+            sliceCoords: sliceBetween(startM, endM)
+          });
+        }
+      });
+      avgZones.sort((a, b) => a.startMeters - b.startMeters);
+
+      return { spotCameras, avgZones };
+    }
+
+    // Extract legal km/h integer from NZTA NSLR SpeedLimitZoneFull__View FeatureServer attributes
+    function parseNztaNslrAttributes(attrs) {
+      if (!attrs || typeof attrs !== 'object') return null;
+      const keys = Object.keys(attrs);
+      const priorityPatterns = [
+        /^speedlimitzonevalue$/i,
+        /^speedlimitvalue$/i,
+        /^speedlimitzonemaxvalue$/i,
+        /^speedlimitmaxvalue$/i,
+        /^speed_limit$/i,
+        /speed.*limit.*(?:val|max)/i
+      ];
+      for (const rx of priorityPatterns) {
+        const k = keys.find(key => rx.test(key) && attrs[key] != null && attrs[key] !== '');
+        if (k) {
+          const raw = String(attrs[k]).match(/\d+/);
+          if (raw) {
+            const snapped = snapToValidNzSpeedLimit(parseInt(raw[0], 10));
+            if (snapped) return snapped;
+          }
+        }
+      }
+      return null;
+    }
+
+    async function queryNztaNslrPointLimit(lat, lng, signal = undefined) {
+      const cellKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      if (state.nslrCellCache[cellKey] != null) {
+        return state.nslrCellCache[cellKey];
+      }
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+        const params =
+          `?geometry=${encodeURIComponent(lng.toFixed(5) + ',' + lat.toFixed(5))}` +
+          `&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects` +
+          `&distance=18&units=esriSRUnit_Meter&outFields=*&returnGeometry=false&f=json`;
+        const res = await fetch(NZTA_NSLR_QUERY_URL + params, signal ? { signal } : undefined);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const feats = (data && Array.isArray(data.features)) ? data.features : [];
+        if (!feats.length) return null;
+
+        // Prefer Permanent / Emergency active records over Seasonal if multiple records overlap
+        let bestLimit = null;
+        let bestRank = -1;
+        feats.forEach(f => {
+          const a = f && f.attributes;
+          const lim = parseNztaNslrAttributes(a);
+          if (!lim) return;
+          const cat = String((a && (a.speedCategoryName || a.SpeedCategoryName)) || '').toLowerCase();
+          const rank = cat.includes('emergency') ? 3 : cat.includes('permanent') ? 2 : cat.includes('variable') ? 1 : 1;
+          if (rank > bestRank) {
+            bestRank = rank;
+            bestLimit = lim;
+          }
+        });
+
+        if (bestLimit) {
+          state.nslrCellCache[cellKey] = bestLimit;
+        }
+        return bestLimit;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function buildSpeedChangePinsFromSegments(segments, coords, cumDist) {
+      const pins = [];
+      let prevLim = null;
+      let lastPinM = -3000;
+      (segments || []).forEach(seg => {
+        if (!seg.limitKmh) return;
+        if (seg.limitKmh !== prevLim && (seg.startM - lastPinM) >= 1400 && seg.startM > 200 && seg.startM < (state.totalMeters - 250)) {
+          const pt = pointAtMeters(coords, cumDist, seg.startM);
+          pins.push({ lat: pt[0], lng: pt[1], alongM: seg.startM, limitKmh: seg.limitKmh });
+          lastPinM = seg.startM;
+        }
+        prevLim = seg.limitKmh;
+      });
+      return pins.slice(0, 18);
+    }
+
+    async function resolveRouteSpeedLimitsAsync(cand, coords, cumDist, candIdx) {
+      if (!coords || coords.length < 2) return;
+      if (cand.speedProfileLoaded) return;
+      cand.speedProfileLoaded = true;
+
+      if (state.speedProfileAbortCtrl) {
+        try { state.speedProfileAbortCtrl.abort(); } catch (e) {}
+      }
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      state.speedProfileAbortCtrl = ctrl;
+      const sig = ctrl ? ctrl.signal : undefined;
+
+      // 1. Query Valhalla trace_attributes for OSM maxspeed & road_class along the entire route polyline
+      try {
+        const stride = Math.max(1, Math.floor(coords.length / 130));
+        const sampled = [];
+        const sampleMeters = [];
+        for (let i = 0; i < coords.length; i += stride) {
+          sampled.push({ lat: coords[i][0], lon: coords[i][1] });
+          sampleMeters.push(cumDist[i] || 0);
+        }
+        const lastIdx = coords.length - 1;
+        if (sampleMeters[sampleMeters.length - 1] < cumDist[lastIdx]) {
+          sampled.push({ lat: coords[lastIdx][0], lon: coords[lastIdx][1] });
+          sampleMeters.push(cumDist[lastIdx]);
+        }
+
+        const body = {
+          shape: sampled,
+          costing: 'auto',
+          shape_match: 'map_snap',
+          filters: {
+            attributes: ['edge.speed_limit', 'edge.speed', 'edge.road_class', 'edge.begin_shape_index', 'edge.end_shape_index'],
+            action: 'include'
+          }
+        };
+        const res = await fetch('https://valhalla1.openstreetmap.de/trace_attributes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          ...(sig ? { signal: sig } : {})
+        });
+        if (res.ok) {
+          const d = await res.json();
+          const edges = Array.isArray(d && d.edges) ? d.edges : [];
+          const segs = [];
+          edges.forEach(ed => {
+            const bIdx = Math.min(sampleMeters.length - 1, Math.max(0, ed.begin_shape_index || 0));
+            const eIdx = Math.min(sampleMeters.length - 1, Math.max(bIdx, ed.end_shape_index || bIdx));
+            const sM = sampleMeters[bIdx];
+            const eM = sampleMeters[eIdx];
+            if (eM <= sM) return;
+
+            let lim = (ed.speed_limit && ed.speed_limit > 0 && ed.speed_limit < 200)
+              ? snapToValidNzSpeedLimit(ed.speed_limit)
+              : null;
+            if (!lim) {
+              const rc = String(ed.road_class || '').toLowerCase();
+              const est = ed.speed || 80;
+              if (rc === 'motorway') lim = 100;
+              else if (rc === 'residential' || rc === 'service_other') lim = 50;
+              else lim = snapToValidNzSpeedLimit(est >= 88 ? 100 : est >= 68 ? 80 : est >= 55 ? 60 : 50);
+            }
+            if (segs.length && segs[segs.length - 1].limitKmh === lim) {
+              segs[segs.length - 1].endM = eM;
+            } else {
+              segs.push({ startM: sM, endM: eM, limitKmh: lim || 100 });
+            }
+          });
+
+          if (segs.length) {
+            cand.speedSegments = segs;
+            cand.speedChangePins = buildSpeedChangePinsFromSegments(segs, coords, cumDist);
+          }
+        }
+      } catch (err) {
+        // Offline or CORS fallback: use NSLR & road defaults cleanly
+      }
+
+      // 2. Certify exact legal NZTA NSLR speed limit at route start, matched cameras & average speed zones
+      try {
+        const checks = [];
+        if (coords.length) {
+          checks.push(
+            queryNztaNslrPointLimit(coords[0][0], coords[0][1], sig).then(lim => {
+              if (lim && cand.speedSegments && cand.speedSegments.length) {
+                cand.speedSegments[0].limitKmh = lim;
+              } else if (lim) {
+                cand.speedSegments = [{ startM: 0, endM: cumDist[cumDist.length - 1] || 1000, limitKmh: lim }];
+              }
+            })
+          );
+        }
+        if (cand.camerasResolved) {
+          cand.camerasResolved.avgZones.forEach(z => {
+            const midPt = pointAtMeters(coords, cumDist, (z.startMeters + z.endMeters) / 2);
+            checks.push(
+              queryNztaNslrPointLimit(midPt[0], midPt[1], sig).then(lim => {
+                if (lim) z.limitKmh = lim;
+              })
+            );
+          });
+          cand.camerasResolved.spotCameras.slice(0, 6).forEach(c => {
+            checks.push(
+              queryNztaNslrPointLimit(c.snappedLat || c.lat, c.snappedLng || c.lng, sig).then(lim => {
+                if (lim) c.limit = lim;
+              })
+            );
+          });
+        }
+        await Promise.all(checks);
+      } catch (err) {}
+
+      if (state.routeCandidates[state.selectedRouteIdx] === cand || state.selectedRouteIdx === candIdx) {
+        state.routeSpeedSegments = cand.speedSegments || state.routeSpeedSegments;
+        state.routeSpeedChangePins = cand.speedChangePins || state.routeSpeedChangePins;
+        state.currentSpeedLimitKmh = getPostedSpeedLimitAtMeters(state.navActive ? state.simMeters : 0);
+        syncDomMarkers();
+        updatePlanningCardTelemetry();
+      }
+    }
+
+    function getPostedSpeedLimitAtMeters(alongM) {
+      // 1. If currently inside an active Average Speed Zone, its certified limit applies
+      const inAvg = state.routeAvgZones.find(z => alongM >= z.startMeters - 20 && alongM <= z.endMeters + 20);
+      if (inAvg && inAvg.limitKmh) return inAvg.limitKmh;
+
+      // 2. Check route speed segments profile
+      const segs = state.routeSpeedSegments;
+      if (segs && segs.length) {
+        for (let i = 0; i < segs.length; i++) {
+          if (alongM >= segs[i].startM && alongM <= segs[i].endM + 15) {
+            return segs[i].limitKmh || 100;
+          }
+        }
+        return segs[segs.length - 1].limitKmh || 100;
+      }
+      return state.currentSpeedLimitKmh || 100;
+    }
+
+    function pollLiveNslrAtRider(lat, lng, alongM) {
+      const now = Date.now();
+      const cellKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      if (state.nslrCellCache[cellKey] != null) {
+        const cached = state.nslrCellCache[cellKey];
+        state.currentSpeedLimitKmh = cached;
+        return;
+      }
+      if (cellKey === state.lastNslrCellKey || (now - state.lastNslrPollAt) < 4500) return;
+      state.lastNslrCellKey = cellKey;
+      state.lastNslrPollAt = now;
+
+      queryNztaNslrPointLimit(lat, lng).then(lim => {
+        if (!lim || !state.navActive) return;
+        state.currentSpeedLimitKmh = lim;
+        const seg = (state.routeSpeedSegments || []).find(s => alongM >= s.startM && alongM <= s.endM);
+        if (seg) seg.limitKmh = lim;
+      });
+    }
+
+    function accumulateSimAvgZoneTime(curMeters, simDtSec) {
+      const sess = state.activeAvgSession;
+      if (!sess || !isFinite(simDtSec) || simDtSec <= 0) return;
+      if (curMeters >= sess.startMeters && curMeters <= sess.endMeters + 30) {
+        sess.simElapsedSec += simDtSec;
+      }
+    }
+
+    function updateSpeedLimitAndCameraTelemetry(lat, lng, traveledM, speedKmh) {
+      // 1. Resolve current posted speed limit (segment profile + live NZTA NSLR confirmation)
+      state.currentSpeedLimitKmh = getPostedSpeedLimitAtMeters(traveledM);
+      if (state.navActive && isFinite(lat) && isFinite(lng)) {
+        pollLiveNslrAtRider(lat, lng, traveledM);
+      }
+      const limitKmh = state.currentSpeedLimitKmh || 100;
+      const roundSpd = Math.round(speedKmh);
+      const isOverspeed = roundSpd > limitKmh + 2;
+
+      // Sync both Awake Ride Speed Limit Sign & Dimmed OLED Speed Limit Sign
+      const rideSign = document.getElementById('rideSpeedLimitSign');
+      const oledSign = document.getElementById('oledSpeedLimitSign');
+      if (rideSign) {
+        rideSign.textContent = String(limitKmh);
+        rideSign.className = isOverspeed ? 'nz-speed-sign tabular is-overspeed' : 'nz-speed-sign tabular';
+      }
+      if (oledSign) {
+        oledSign.textContent = String(limitKmh);
+        oledSign.className = isOverspeed
+          ? 'nz-speed-sign is-oled-large tabular is-overspeed'
+          : 'nz-speed-sign is-oled-large tabular';
+      }
+
+      // Sync speedometer puck number color on overspeed
+      const gaugeSpdEl = document.getElementById('gaugeSpeed');
+      if (gaugeSpdEl) {
+        gaugeSpdEl.style.color = isOverspeed ? 'var(--danger-red)' : 'var(--txt-primary)';
+      }
+
+      // 2. Point-to-Point Average Speed Section Live Measurement (START -> END)
+      const now = Date.now();
+      const activeZone = state.routeAvgZones.find(z => traveledM >= z.startMeters && traveledM <= z.endMeters);
+
+      if (activeZone) {
+        if (!state.activeAvgSession || state.activeAvgSession.zoneId !== activeZone.id) {
+          // Rider just crossed START camera! Seed initial elapsed time if joining slightly past the gate
+          const alreadyInM = Math.max(0, traveledM - activeZone.startMeters);
+          const seedSpdMps = Math.max(10, (speedKmh || activeZone.limitKmh) / 3.6);
+          const seedSec = alreadyInM / seedSpdMps;
+          state.activeAvgSession = {
+            zoneId: activeZone.id,
+            name: activeZone.name,
+            limitKmh: activeZone.limitKmh || limitKmh,
+            startMeters: activeZone.startMeters,
+            endMeters: activeZone.endMeters,
+            entryWallMs: now - seedSec * 1000,
+            simElapsedSec: seedSec,
+            avgKmh: Math.round(speedKmh || activeZone.limitKmh),
+            overWarned: false
+          };
+          const startKey = `avg_enter_${activeZone.id}`;
+          if (!state.spokenCameraStageMap[startKey]) {
+            state.spokenCameraStageMap[startKey] = true;
+            say(`Entering average speed zone. Limit ${activeZone.limitKmh || limitKmh} kilometres per hour.`, { category: 'alert', priority: 3 });
+          }
+        }
+
+        const sess = state.activeAvgSession;
+        sess.limitKmh = activeZone.limitKmh || limitKmh;
+        const distInZoneM = Math.max(1, traveledM - sess.startMeters);
+        const totalZoneM = Math.max(100, sess.endMeters - sess.startMeters);
+        const remZoneM = Math.max(0, sess.endMeters - traveledM);
+        const elapsedSec = state.navType === 'sim'
+          ? Math.max(0.5, sess.simElapsedSec)
+          : Math.max(0.5, (now - sess.entryWallMs) / 1000);
+
+        const measuredAvgKmh = distInZoneM < 45
+          ? Math.round(speedKmh)
+          : Math.min(185, Math.max(0, (distInZoneM / elapsedSec) * 3.6));
+        sess.avgKmh = measuredAvgKmh;
+
+        // Calculate exact recovery target speed if section average crept over limit!
+        const minLegalTotalSec = totalZoneM / (sess.limitKmh / 3.6);
+        const remAllowedSec = minLegalTotalSec - elapsedSec;
+        let holdTargetKmh = null;
+        if (measuredAvgKmh > sess.limitKmh + 0.6 && remZoneM > 120) {
+          holdTargetKmh = remAllowedSec > 2
+            ? Math.max(30, Math.floor((remZoneM / remAllowedSec) * 3.6))
+            : Math.max(30, sess.limitKmh - 15);
+        }
+
+        // Voice warning once if measured average exceeds limit by >= 3.5 km/h after 450m in zone
+        if (!sess.overWarned && distInZoneM > 450 && measuredAvgKmh >= sess.limitKmh + 3.5) {
+          sess.overWarned = true;
+          say(`Caution, average speed is ${Math.round(measuredAvgKmh)} kilometres per hour in a ${sess.limitKmh} zone.`, { category: 'alert', priority: 3 });
+        }
+
+        renderActiveAvgZoneUI(sess, distInZoneM, totalZoneM, remZoneM, holdTargetKmh);
+        return;
+      }
+
+      // Check if rider JUST exited an active Average Speed Zone (passed END gate!)
+      if (state.activeAvgSession && traveledM > state.activeAvgSession.endMeters) {
+        const done = state.activeAvgSession;
+        state.activeAvgSession = null;
+        state.recentClearedAvgZone = {
+          name: done.name,
+          avgKmh: Math.round(done.avgKmh),
+          limitKmh: done.limitKmh,
+          untilMs: now + 5200
+        };
+        const endKey = `avg_exit_${done.zoneId}`;
+        if (!state.spokenCameraStageMap[endKey]) {
+          state.spokenCameraStageMap[endKey] = true;
+          say(`End of average speed zone. Average ${Math.round(done.avgKmh)} kilometres per hour.`, { category: 'alert', priority: 3 });
+        }
+      }
+
+      // Hide active avg card on OLED when outside zone
+      document.getElementById('oledAvgZoneCard').classList.add('hidden');
+
+      if (state.recentClearedAvgZone && now < state.recentClearedAvgZone.untilMs) {
+        const rc = state.recentClearedAvgZone;
+        const pill = document.getElementById('rideCamAlertPill');
+        pill.className = 'is-avg-safe';
+        pill.classList.remove('hidden');
+        document.getElementById('rideCamAlertTop').textContent = `🏁 AVG ZONE END • FINAL ${rc.avgKmh} km/h`;
+        document.getElementById('rideCamAlertSub').textContent = `${rc.name} (Limit ${rc.limitKmh} km/h)`;
+        document.getElementById('oledCamAlertBox').classList.add('hidden');
+        return;
+      }
+
+      // 3. Upcoming Camera Countdown (Next Average Speed START Gate or Spot / Red-Light Camera within 1.25 km)
+      const nextAvgStart = state.routeAvgZones.find(z => z.startMeters > traveledM && (z.startMeters - traveledM) <= 1250);
+      const nextSpotCam = state.routeSpotCameras.find(c => c.distMeters > traveledM - 15 && (c.distMeters - traveledM) <= 1150);
+
+      let upcoming = null;
+      if (nextAvgStart && nextSpotCam) {
+        upcoming = (nextAvgStart.startMeters - traveledM) <= (nextSpotCam.distMeters - traveledM)
+          ? { isAvgStart: true, awayM: Math.max(0, nextAvgStart.startMeters - traveledM), name: nextAvgStart.name, limit: nextAvgStart.limitKmh, id: nextAvgStart.id, totalKm: ((nextAvgStart.endMeters - nextAvgStart.startMeters) / 1000).toFixed(1) }
+          : { isAvgStart: false, awayM: Math.max(0, nextSpotCam.distMeters - traveledM), name: nextSpotCam.name, limit: nextSpotCam.limit || limitKmh, kind: nextSpotCam.kind, id: nextSpotCam.id };
+      } else if (nextAvgStart) {
+        upcoming = { isAvgStart: true, awayM: Math.max(0, nextAvgStart.startMeters - traveledM), name: nextAvgStart.name, limit: nextAvgStart.limitKmh, id: nextAvgStart.id, totalKm: ((nextAvgStart.endMeters - nextAvgStart.startMeters) / 1000).toFixed(1) };
+      } else if (nextSpotCam) {
+        upcoming = { isAvgStart: false, awayM: Math.max(0, nextSpotCam.distMeters - traveledM), name: nextSpotCam.name, limit: nextSpotCam.limit || limitKmh, kind: nextSpotCam.kind, id: nextSpotCam.id };
+      }
+
+      const ridePill = document.getElementById('rideCamAlertPill');
+      const oledCamBox = document.getElementById('oledCamAlertBox');
+
+      if (!upcoming) {
+        ridePill.classList.add('hidden');
+        oledCamBox.classList.add('hidden');
+        return;
+      }
+
+      const distStr = fmtTurnDistance(upcoming.awayM);
+      if (upcoming.isAvgStart) {
+        ridePill.className = 'is-cam-ahead';
+        ridePill.classList.remove('hidden');
+        document.getElementById('rideCamAlertTop').textContent = `⏱️ AVG SPEED START • ${distStr}`;
+        document.getElementById('rideCamAlertSub').textContent = `${upcoming.name} (${upcoming.totalKm} km • ${upcoming.limit} km/h)`;
+
+        oledCamBox.classList.remove('hidden');
+        oledCamBox.style.borderColor = '#A78BFA';
+        oledCamBox.style.background = '#170E2E';
+        document.getElementById('oledCamAlertTitle').style.color = '#DDD6FE';
+        document.getElementById('oledCamAlertTitle').textContent = `⏱️ AVG SPEED START IN ${distStr}`;
+        document.getElementById('oledCamAlertSub').style.color = '#C4B5FD';
+        document.getElementById('oledCamAlertSub').textContent = `${upcoming.totalKm} km measured zone • Limit ${upcoming.limit} km/h`;
+
+        const voiceKey = `avg_warn_${upcoming.id}`;
+        if (upcoming.awayM <= 750 && upcoming.awayM >= 120 && !state.spokenCameraStageMap[voiceKey]) {
+          state.spokenCameraStageMap[voiceKey] = true;
+          say(`Average speed camera zone ahead in ${formatSpokenLeadDistance(upcoming.awayM).replace(/^In\s+/i, '')}, ${upcoming.limit} kilometres per hour.`, { category: 'alert', priority: 3 });
+        }
+      } else {
+        const camLabel = upcoming.kind === 'redlight' ? 'RED-LIGHT CAM' : 'SPEED CAMERA';
+        ridePill.className = roundSpd > upcoming.limit + 2 ? 'is-avg-over' : 'is-cam-ahead';
+        ridePill.classList.remove('hidden');
+        document.getElementById('rideCamAlertTop').textContent = `📷 ${camLabel} • ${distStr}`;
+        document.getElementById('rideCamAlertSub').textContent = `${upcoming.name} • Limit ${upcoming.limit} km/h`;
+
+        oledCamBox.classList.remove('hidden');
+        oledCamBox.style.borderColor = roundSpd > upcoming.limit + 2 ? '#EF4444' : '#F59E0B';
+        oledCamBox.style.background = roundSpd > upcoming.limit + 2 ? '#2B0909' : '#271303';
+        document.getElementById('oledCamAlertTitle').style.color = '#FDE68A';
+        document.getElementById('oledCamAlertTitle').textContent = `📷 ${camLabel} IN ${distStr}`;
+        document.getElementById('oledCamAlertSub').style.color = '#FDBA74';
+        document.getElementById('oledCamAlertSub').textContent = `${upcoming.name} • Limit ${upcoming.limit} km/h`;
+
+        const voiceKey = `spot_warn_${upcoming.id}`;
+        if (upcoming.awayM <= 650 && upcoming.awayM >= 90 && !state.spokenCameraStageMap[voiceKey]) {
+          state.spokenCameraStageMap[voiceKey] = true;
+          const spkType = upcoming.kind === 'redlight' ? 'Red light and speed camera' : 'Speed camera';
+          say(`${spkType} ahead, ${upcoming.limit} kilometres per hour.`, { category: 'alert', priority: 3 });
+        }
+      }
+    }
+
+    function renderActiveAvgZoneUI(sess, distInZoneM, totalZoneM, remZoneM, holdTargetKmh) {
+      const avgDisp = sess.avgKmh >= 10 ? sess.avgKmh.toFixed(1) : String(Math.round(sess.avgKmh));
+      const remStr = fmtTurnDistance(remZoneM);
+      const pct = Math.min(100, Math.max(2, Math.round((distInZoneM / totalZoneM) * 100)));
+      const diff = sess.avgKmh - sess.limitKmh;
+      const status = diff > 1.8 ? 'over' : diff > 0 ? 'warn' : 'safe';
+
+      // 1. Awake Ride Cockpit Pill
+      const ridePill = document.getElementById('rideCamAlertPill');
+      ridePill.className = status === 'over' ? 'is-avg-over' : status === 'warn' ? 'is-avg-warn' : 'is-avg-safe';
+      ridePill.classList.remove('hidden');
+      document.getElementById('rideCamAlertTop').textContent =
+        `⏱️ YOUR AVG ${avgDisp} km/h • END ${remStr}`;
+      document.getElementById('rideCamAlertSub').textContent =
+        status === 'over' && holdTargetKmh
+          ? `OVER ${sess.limitKmh} LIMIT! Hold ≤ ${holdTargetKmh} km/h to avoid fine`
+          : `Zone Limit ${sess.limitKmh} km/h • ${pct}% through ${sess.name}`;
+
+      // 2. Dimmed #000000 OLED Glance Screen Average Speed Card
+      document.getElementById('oledCamAlertBox').classList.add('hidden');
+      const card = document.getElementById('oledAvgZoneCard');
+      const hdr = document.getElementById('oledAvgZoneHeader');
+      const valEl = document.getElementById('oledAvgSpeedValue');
+      const limEl = document.getElementById('oledAvgLimitText');
+      const bar = document.getElementById('oledAvgProgressBar');
+      const adv = document.getElementById('oledAvgAdviceText');
+
+      card.classList.remove('hidden');
+      hdr.textContent = `⏱️ AVG SPEED ZONE • END IN ${remStr}`;
+      valEl.textContent = avgDisp;
+      limEl.textContent = `/ ${sess.limitKmh} km/h`;
+      bar.style.width = `${pct}%`;
+
+      if (status === 'over') {
+        card.style.borderColor = '#EF4444';
+        card.style.background = '#220606';
+        hdr.style.color = '#FCA5A5';
+        valEl.style.color = '#F87171';
+        bar.style.background = '#EF4444';
+        adv.style.color = '#FECACA';
+        adv.textContent = holdTargetKmh
+          ? `OVER LIMIT • HOLD ≤ ${holdTargetKmh} KM/H BEFORE END`
+          : `OVER ${sess.limitKmh} KM/H LIMIT • SLOW DOWN`;
+      } else if (status === 'warn') {
+        card.style.borderColor = '#F59E0B';
+        card.style.background = '#1F1204';
+        hdr.style.color = '#FDE68A';
+        valEl.style.color = '#FBBF24';
+        bar.style.background = '#F59E0B';
+        adv.style.color = '#FDE68A';
+        adv.textContent = `RIGHT ON ${sess.limitKmh} KM/H LIMIT • EASE THROTTLE`;
+      } else {
+        card.style.borderColor = '#10B981';
+        card.style.background = '#051812';
+        hdr.style.color = '#A7F3D0';
+        valEl.style.color = '#34D399';
+        bar.style.background = '#10B981';
+        adv.style.color = '#6EE7B7';
+        adv.textContent = `SAFE • UNDER ${sess.limitKmh} KM/H SECTION LIMIT`;
+      }
+    }
+
+    function jumpToNextCameraInSim() {
+      if (!state.navActive || state.navType !== 'sim' || !state.coords.length) return;
+      resetCameraTrackingState();
+
+      // Find next real NZTA Average Speed Zone or Spot Camera ahead on this route
+      const candidates = [
+        ...state.routeAvgZones.map(z => ({ atM: z.startMeters, label: `${z.name} Avg Zone` })),
+        ...state.routeSpotCameras.map(c => ({ atM: c.distMeters, label: c.name }))
+      ].sort((a, b) => a.atM - b.atM);
+
+      let target = candidates.find(c => c.atM > state.simMeters + 200) || candidates[0];
+
+      // If testing on a backcountry route with no cameras, synthesize a 2.4 km test Avg Speed Zone ahead
+      if (!target && state.totalMeters > 3500) {
+        const sM = Math.min(state.totalMeters - 2800, Math.max(900, state.simMeters + 850));
+        const eM = Math.min(state.totalMeters - 200, sM + 2400);
+        const sPt = pointAtMeters(state.coords, state.cumDist, sM);
+        const ePt = pointAtMeters(state.coords, state.cumDist, eM);
+        const lim = getPostedSpeedLimitAtMeters(sM) || 80;
+        const slice = extractExactRouteSlice(sM, eM) || [sPt, ePt];
+        state.routeAvgZones = [{
+          id: 'sim_demo_avg',
+          name: 'Sim Test Average Speed Zone',
+          limitKmh: lim,
+          startMeters: sM,
+          endMeters: eM,
+          startLat: sPt[0],
+          startLng: sPt[1],
+          endLat: ePt[0],
+          endLng: ePt[1],
+          sliceCoords: slice
+        }];
+        syncAllGeoJsonSources();
+        syncDomMarkers();
+        target = { atM: sM, label: 'Sim Test Avg Speed Zone' };
+      }
+
+      if (!target) {
+        toast('Route too short for camera jump');
+        return;
+      }
+
+      state.simMeters = Math.max(0, target.atM - 680);
+      state.peekUntil = Date.now() + 3500;
+      const pt = pointAtMeters(state.coords, state.cumDist, state.simMeters);
+      state.riderBearingDeg = roadBearingAtMeters(state.simMeters, 46);
+      placeRiderMarker(pt[0], pt[1], state.riderBearingDeg);
+      updateCameraTargetsForRide(pt[0], pt[1], nextNavEvent(state.simMeters).awayMeters, true);
+      updateCockpitAndSleep(pt[0], pt[1], state.simMeters, state.speedKmh || 85);
+      toast(`Approaching ${target.label} (680 m)`);
     }
   </script>
 </body>
