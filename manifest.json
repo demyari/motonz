@@ -1,0 +1,20 @@
+{
+  "name": "MotoNZ — 3D Motorcycle Navigation",
+  "short_name": "MotoNZ",
+  "description": "3D Course-Up motorcycle navigation, twisty route selector, NZ place search, fuel planner, OLED blackout saver, and live route warnings.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0B111E",
+  "theme_color": "#0D7A5F",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
