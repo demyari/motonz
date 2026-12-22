@@ -2235,27 +2235,27 @@
     // Official NZTA Waka Kotahi Fixed Spot Speed & Red-Light Safety Cameras (nzta.govt.nz/fixed-safety-camera-locations)
     const NZTA_FIXED_CAMERAS = [
       // Northland
-      { id: "cam_kaiwaka", name: "SH1 Kaiwaka", suburb: "Kaiwaka", kind: "spot", limit: 80, lat: -36.178429, lng: 174.449490 },
-      { id: "cam_kamo", name: "SH1 Kamo", suburb: "Kamo", kind: "spot", limit: 60, lat: -35.650547, lng: 174.295622 },
-      { id: "cam_kawakawa", name: "SH1 Kawakawa", suburb: "Kawakawa", kind: "spot", limit: 50, lat: -35.373223, lng: 174.049951 },
+      { id: "cam_kaiwaka", name: "SH1 Kaiwaka", suburb: "Kaiwaka", kind: "spot", limit: 100, lat: -36.178429, lng: 174.449490 },
+      { id: "cam_kamo", name: "SH1 Kamo", suburb: "Kamo", kind: "spot", limit: 80, lat: -35.650547, lng: 174.295622 },
+      { id: "cam_kawakawa", name: "SH1 Kawakawa", suburb: "Kawakawa", kind: "spot", limit: 80, lat: -35.373223, lng: 174.049951 },
       // Auckland (including South Auckland, Franklin, Awhitu, Waiuku, Bombay, Karaka, Kingseat, Patumahoe)
-      { id: "cam_wellsford", name: "SH1 Wellsford", suburb: "Wellsford", kind: "spot", limit: 50, lat: -36.316471, lng: 174.538782 },
+      { id: "cam_wellsford", name: "SH1 Wellsford", suburb: "Wellsford", kind: "spot", limit: 100, lat: -36.316471, lng: 174.538782 },
       { id: "cam_dome", name: "SH1 Dome Valley", suburb: "Dome Valley", kind: "spot", limit: 80, lat: -36.351715, lng: 174.595823 },
-      { id: "cam_redbeach", name: "Hibiscus Coast Hwy & Millwater Pkwy", suburb: "Red Beach", kind: "redlight", limit: 60, lat: -36.613000, lng: 174.684843 },
+      { id: "cam_redbeach", name: "Hibiscus Coast Hwy & Millwater Pkwy", suburb: "Red Beach", kind: "redlight", limit: 50, lat: -36.613000, lng: 174.684843 },
       { id: "cam_dairyflat", name: "Dairy Flat Highway", suburb: "Dairy Flat", kind: "spot", limit: 80, lat: -36.630709, lng: 174.655410 },
       { id: "cam_lucas", name: "Dairy Flat Hwy Lucas Heights", suburb: "Lucas Heights", kind: "spot", limit: 80, lat: -36.717224, lng: 174.677066 },
-      { id: "cam_albany1", name: "Dairy Flat Hwy & Oteha Valley Rd", suburb: "Albany", kind: "redlight", limit: 50, lat: -36.726608, lng: 174.697710 },
-      { id: "cam_albany2", name: "Albany Expy & Mercari Way", suburb: "Albany", kind: "redlight", limit: 60, lat: -36.733279, lng: 174.707517 },
-      { id: "cam_coatesville", name: "Coatesville-Riverhead Hwy", suburb: "Coatesville", kind: "spot", limit: 80, lat: -36.737975, lng: 174.621610 },
+      { id: "cam_albany1", name: "Dairy Flat Hwy & Oteha Valley Rd", suburb: "Albany", kind: "redlight", limit: 60, lat: -36.726608, lng: 174.697710 },
+      { id: "cam_albany2", name: "Albany Expy & Mercari Way", suburb: "Albany", kind: "redlight", limit: 80, lat: -36.733279, lng: 174.707517 },
+      { id: "cam_coatesville", name: "Coatesville-Riverhead Hwy", suburb: "Coatesville", kind: "spot", limit: 60, lat: -36.737975, lng: 174.621610 },
       { id: "cam_windsor", name: "East Coast Rd & Constellation Dr", suburb: "Windsor Park", kind: "redlight", limit: 50, lat: -36.744370, lng: 174.739520 },
       { id: "cam_kumeu", name: "Old North Road", suburb: "Kumeu", kind: "spot", limit: 80, lat: -36.777229, lng: 174.577123 },
       { id: "cam_glenfield", name: "Glenfield Rd & Kaipatiki Rd", suburb: "Glenfield", kind: "redlight", limit: 50, lat: -36.782463, lng: 174.720762 },
-      { id: "cam_takapuna", name: "Esmonde Rd & Fred Thomas Dr", suburb: "Takapuna", kind: "redlight", limit: 50, lat: -36.796787, lng: 174.765623 },
+      { id: "cam_takapuna", name: "Esmonde Rd & Fred Thomas Dr", suburb: "Takapuna", kind: "redlight", limit: 60, lat: -36.796787, lng: 174.765623 },
       { id: "cam_waitakere", name: "Waitakere Road", suburb: "Waitakere", kind: "spot", limit: 80, lat: -36.844857, lng: 174.545163 },
       { id: "cam_tamaki", name: "Tamaki Drive Parnell", suburb: "Parnell", kind: "spot", limit: 50, lat: -36.847725, lng: 174.788837 },
       { id: "cam_orakei", name: "Ngapipi Road", suburb: "Ōrākei", kind: "spot", limit: 50, lat: -36.856564, lng: 174.810317 },
-      { id: "cam_cbd1", name: "Hobson St & Cook St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.851270, lng: 174.760078 },
-      { id: "cam_cbd2", name: "Union St & Nelson St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.854033, lng: 174.757917 },
+      { id: "cam_cbd1", name: "Hobson St & Cook St", suburb: "Auckland CBD", kind: "redlight", limit: 40, lat: -36.851270, lng: 174.760078 },
+      { id: "cam_cbd2", name: "Union St & Nelson St", suburb: "Auckland CBD", kind: "redlight", limit: 30, lat: -36.854033, lng: 174.757917 },
       { id: "cam_cbd3", name: "Newton Rd & Symonds St", suburb: "Auckland CBD", kind: "redlight", limit: 50, lat: -36.863567, lng: 174.760372 },
       { id: "cam_greylynn1", name: "Ponsonby Rd & Karangahape Rd", suburb: "Grey Lynn", kind: "redlight", limit: 50, lat: -36.859408, lng: 174.752392 },
       { id: "cam_greylynn2", name: "Great North Road Grey Lynn", suburb: "Grey Lynn", kind: "spot", limit: 50, lat: -36.867017, lng: 174.739946 },
@@ -2269,29 +2269,29 @@
       { id: "cam_candia", name: "Candia Road", suburb: "Henderson Valley", kind: "spot", limit: 60, lat: -36.890585, lng: 174.594277 },
       { id: "cam_ellerslie", name: "Main Hwy & Great South Rd", suburb: "Ellerslie", kind: "redlight", limit: 50, lat: -36.894302, lng: 174.799420 },
       { id: "cam_avondale", name: "New North Rd & Blockhouse Bay Rd", suburb: "Avondale", kind: "redlight", limit: 50, lat: -36.896632, lng: 174.701437 },
-      { id: "cam_bucklands", name: "Pakuranga Rd & Aviemore Dr", suburb: "Bucklands Beach", kind: "redlight", limit: 50, lat: -36.897582, lng: 174.905981 },
-      { id: "cam_halfmoon", name: "Pakuranga Rd & Pigeon Mountain Rd", suburb: "Half Moon Bay", kind: "redlight", limit: 50, lat: -36.899183, lng: 174.901890 },
+      { id: "cam_bucklands", name: "Pakuranga Rd & Aviemore Dr", suburb: "Bucklands Beach", kind: "redlight", limit: 60, lat: -36.897582, lng: 174.905981 },
+      { id: "cam_halfmoon", name: "Pakuranga Rd & Pigeon Mountain Rd", suburb: "Half Moon Bay", kind: "redlight", limit: 60, lat: -36.899183, lng: 174.901890 },
       { id: "cam_rata", name: "Rata Street New Lynn", suburb: "New Lynn", kind: "spot", limit: 50, lat: -36.905635, lng: 174.679308 },
       { id: "cam_gleneden", name: "West Coast Road", suburb: "Glen Eden", kind: "spot", limit: 50, lat: -36.909197, lng: 174.636851 },
       { id: "cam_newlynn", name: "Great North Road New Lynn", suburb: "New Lynn", kind: "spot", limit: 50, lat: -36.909355, lng: 174.667928 },
       { id: "cam_hillsborough", name: "Hillsborough Road", suburb: "Hillsborough", kind: "spot", limit: 50, lat: -36.923741, lng: 174.752784 },
       { id: "cam_golflands", name: "Ti Rakau Dr & Te Irirangi Dr", suburb: "Golflands", kind: "redlight", limit: 60, lat: -36.928790, lng: 174.912010 },
       { id: "cam_papatoetoe1", name: "Princes St & Church St", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.940175, lng: 174.846025 },
-      { id: "cam_easttamaki", name: "Te Irirangi Dr & Smales Rd", suburb: "East Tamaki", kind: "redlight", limit: 60, lat: -36.941756, lng: 174.908678 },
+      { id: "cam_easttamaki", name: "Te Irirangi Dr & Smales Rd", suburb: "East Tamaki", kind: "redlight", limit: 80, lat: -36.941756, lng: 174.908678 },
       { id: "cam_otahuhu", name: "Great South Road Ōtāhuhu", suburb: "Ōtāhuhu", kind: "spot", limit: 50, lat: -36.954398, lng: 174.848658 },
-      { id: "cam_flatbush", name: "Te Irirangi Dr & Accent Dr", suburb: "Flat Bush", kind: "redlight", limit: 60, lat: -36.954590, lng: 174.904907 },
-      { id: "cam_otara1", name: "East Tamaki Rd & Bairds Rd", suburb: "Ōtara", kind: "redlight", limit: 50, lat: -36.962319, lng: 174.874408 },
-      { id: "cam_otara2", name: "East Tamaki Rd & Ōtara Rd", suburb: "Ōtara", kind: "redlight", limit: 50, lat: -36.962802, lng: 174.870127 },
+      { id: "cam_flatbush", name: "Te Irirangi Dr & Accent Dr", suburb: "Flat Bush", kind: "redlight", limit: 80, lat: -36.954590, lng: 174.904907 },
+      { id: "cam_otara1", name: "East Tamaki Rd & Bairds Rd", suburb: "Ōtara", kind: "redlight", limit: 60, lat: -36.962319, lng: 174.874408 },
+      { id: "cam_otara2", name: "East Tamaki Rd & Ōtara Rd", suburb: "Ōtara", kind: "redlight", limit: 60, lat: -36.962802, lng: 174.870127 },
       { id: "cam_papatoetoe2", name: "Great South Rd & East Tamaki Rd", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.968302, lng: 174.859590 },
       { id: "cam_mangere_e", name: "Buckland Rd & Massey Rd", suburb: "Mangere East", kind: "redlight", limit: 50, lat: -36.968340, lng: 174.822548 },
       { id: "cam_mangere", name: "Massey Road Mangere", suburb: "Mangere", kind: "spot", limit: 50, lat: -36.977466, lng: 174.803271 },
       { id: "cam_manukau1", name: "Great South Rd & Reagan Rd", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.981192, lng: 174.877436 },
       { id: "cam_murphys", name: "Murphys Road Tōtara Park", suburb: "Tōtara Park", kind: "spot", limit: 60, lat: -36.986409, lng: 174.919524 },
-      { id: "cam_manukau2", name: "Great South Rd & Cavendish Dr", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.987320, lng: 174.881609 },
+      { id: "cam_manukau2", name: "Great South Rd & Cavendish Dr", suburb: "Manukau", kind: "redlight", limit: 60, lat: -36.987320, lng: 174.881609 },
       { id: "cam_papatoetoe3", name: "Cavendish Dr & Lambie Dr", suburb: "Papatoetoe", kind: "redlight", limit: 50, lat: -36.989310, lng: 174.874047 },
-      { id: "cam_manukau3", name: "Lambie Dr & Manukau Station Rd", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.994796, lng: 174.874225 },
-      { id: "cam_manukau4", name: "Wiri Station Rd & Lambie Dr", suburb: "Manukau", kind: "redlight", limit: 50, lat: -36.997461, lng: 174.876164 },
-      { id: "cam_totara_mill", name: "Mill Road Tōtara Park", suburb: "Tōtara Park", kind: "spot", limit: 80, lat: -36.999782, lng: 174.925266 },
+      { id: "cam_manukau3", name: "Lambie Dr & Manukau Station Rd", suburb: "Manukau", kind: "redlight", limit: 60, lat: -36.994796, lng: 174.874225 },
+      { id: "cam_manukau4", name: "Wiri Station Rd & Lambie Dr", suburb: "Manukau", kind: "redlight", limit: 60, lat: -36.997461, lng: 174.876164 },
+      { id: "cam_totara_mill", name: "Mill Road Tōtara Park", suburb: "Tōtara Park", kind: "spot", limit: 60, lat: -36.999782, lng: 174.925266 },
       { id: "cam_mahia", name: "Mahia Road Wattle Downs", suburb: "Wattle Downs", kind: "spot", limit: 50, lat: -37.038829, lng: 174.886099 },
       { id: "cam_ardmore", name: "Papakura-Clevedon Road", suburb: "Ardmore", kind: "spot", limit: 80, lat: -37.042450, lng: 174.978749 },
       { id: "cam_karaka_lin", name: "Linwood Road Karaka", suburb: "Karaka", kind: "spot", limit: 80, lat: -37.106792, lng: 174.852024 },
@@ -2304,9 +2304,9 @@
       { id: "cam_waiuku_s", name: "Waiuku Road South (S000004)", suburb: "Waiuku", kind: "spot", limit: 80, lat: -37.250099, lng: 174.761343 },
       // Waikato
       { id: "cam_maramarua", name: "SH2 Maramarua", suburb: "Maramarua", kind: "spot", limit: 90, lat: -37.246016, lng: 175.202307 },
-      { id: "cam_waihi", name: "SH2 Waihi", suburb: "Waihi", kind: "spot", limit: 80, lat: -37.401722, lng: 175.816673 },
+      { id: "cam_waihi", name: "SH2 Waihi", suburb: "Waihi", kind: "spot", limit: 100, lat: -37.401722, lng: 175.816673 },
       { id: "cam_waikino", name: "SH2 Waikino", suburb: "Waikino", kind: "spot", limit: 80, lat: -37.411936, lng: 175.778087 },
-      { id: "cam_raglan", name: "SH23 Raglan", suburb: "Raglan", kind: "spot", limit: 80, lat: -37.834477, lng: 174.922490 },
+      { id: "cam_raglan", name: "SH23 Raglan", suburb: "Raglan", kind: "spot", limit: 100, lat: -37.834477, lng: 174.922490 },
       { id: "cam_tepoi", name: "SH29 Te Poi", suburb: "Te Poi", kind: "spot", limit: 100, lat: -37.882904, lng: 175.902772 },
       { id: "cam_cambridge", name: "Cambridge Road", suburb: "Cambridge", kind: "spot", limit: 80, lat: -37.932033, lng: 175.429783 },
       { id: "cam_otorohanga", name: "Ōtorohanga Road SH3", suburb: "Ōtorohanga", kind: "spot", limit: 100, lat: -38.161434, lng: 175.267588 },
@@ -2315,22 +2315,22 @@
       { id: "cam_tiakitahuna", name: "SH56 Tiakitahuna", suburb: "Tiakitahuna", kind: "spot", limit: 100, lat: -40.405355, lng: 175.494354 },
       // Wellington
       { id: "cam_aotea", name: "Whitford Brown Avenue", suburb: "Aotea", kind: "spot", limit: 50, lat: -41.122463, lng: 174.858308 },
-      { id: "cam_korokoro", name: "SH2 Hutt Road Korokoro", suburb: "Korokoro", kind: "spot", limit: 80, lat: -41.225350, lng: 174.853939 },
+      { id: "cam_korokoro", name: "SH2 Hutt Road Korokoro", suburb: "Korokoro", kind: "spot", limit: 100, lat: -41.225350, lng: 174.853939 },
       { id: "cam_lowerhutt", name: "Wainui Road Lower Hutt", suburb: "Lower Hutt", kind: "spot", limit: 50, lat: -41.227978, lng: 174.916309 },
       { id: "cam_ngauranga", name: "SH1 Ngāuranga Gorge", suburb: "Ngāuranga", kind: "spot", limit: 80, lat: -41.234247, lng: 174.807244 },
-      { id: "cam_gracefield", name: "Wainuiomata Road", suburb: "Gracefield", kind: "spot", limit: 60, lat: -41.243898, lng: 174.923170 },
+      { id: "cam_gracefield", name: "Wainuiomata Road", suburb: "Gracefield", kind: "spot", limit: 80, lat: -41.243898, lng: 174.923170 },
       { id: "cam_thorndon", name: "SH1 Thorndon Urban Mwy", suburb: "Thorndon", kind: "spot", limit: 80, lat: -41.272157, lng: 174.777341 },
       { id: "cam_tearo", name: "SH1 Karo Drive", suburb: "Te Aro", kind: "redlight", limit: 50, lat: -41.296281, lng: 174.772107 },
       // Canterbury, Otago & Southland
       { id: "cam_sydenham1", name: "Moorhouse Ave & Manchester St", suburb: "Sydenham", kind: "redlight", limit: 50, lat: -43.539749, lng: 172.639199 },
       { id: "cam_sydenham2", name: "Moorhouse Ave & Madras St", suburb: "Sydenham", kind: "redlight", limit: 50, lat: -43.539746, lng: 172.642046 },
       { id: "cam_springston", name: "Leeston Road Springston", suburb: "Springston", kind: "spot", limit: 80, lat: -43.660227, lng: 172.419931 },
-      { id: "cam_temuka", name: "SH1 Temuka", suburb: "Temuka", kind: "spot", limit: 100, lat: -44.258444, lng: 171.273039 },
+      { id: "cam_temuka", name: "SH1 Temuka", suburb: "Temuka", kind: "spot", limit: 50, lat: -44.258444, lng: 171.273039 },
       { id: "cam_oamaru", name: "Wansbeck Street Oamaru", suburb: "Oamaru", kind: "spot", limit: 50, lat: -45.102103, lng: 170.952438 },
       { id: "cam_dunedin_c", name: "MacLaggan Street", suburb: "Dunedin", kind: "spot", limit: 50, lat: -45.877703, lng: 170.498166 },
       { id: "cam_dunedin_s", name: "King Edward Street", suburb: "South Dunedin", kind: "spot", limit: 50, lat: -45.890580, lng: 170.496126 },
       { id: "cam_dunedin_mwy", name: "SH1 Dunedin Southern Motorway", suburb: "Dunedin", kind: "spot", limit: 100, lat: -45.902138, lng: 170.448715 },
-      { id: "cam_otatara", name: "Ōtātara Road Southland", suburb: "Ōtātara", kind: "spot", limit: 70, lat: -46.402449, lng: 168.298669 }
+      { id: "cam_otatara", name: "Ōtātara Road Southland", suburb: "Ōtātara", kind: "spot", limit: 80, lat: -46.402449, lng: 168.298669 }
     ];
 
     // Official NZTA Waka Kotahi Point-to-Point Average Speed Safety Camera Corridors (Exact Camera A & B/C/D Gates)
@@ -2345,7 +2345,7 @@
       { id: "avg_whitford", name: "Whitford Road", limit: 80, camA: { lat: -36.922501, lng: 174.933412, label: "Cam A" }, camB: { lat: -36.945070, lng: 174.959009, label: "Cam B" } },
       { id: "avg_glenbrook_e", name: "Glenbrook Rd East (Karaka/Kingseat)", limit: 80, camA: { lat: -37.166933, lng: 174.810206, label: "Cam A" }, camB: { lat: -37.143163, lng: 174.875309, label: "Cam B" } },
       { id: "avg_glenbrook_w", name: "Glenbrook Rd West", limit: 80, camA: { lat: -37.1748873, lng: 174.7890976, label: "Cam A" }, camB: { lat: -37.188864, lng: 174.766417, label: "Cam B" } },
-      { id: "avg_sh2_pokeno", name: "SH2 Pōkeno to Mangatāwhiri", limit: 100, camA: { lat: -37.226918, lng: 175.025847, label: "Cam B" }, camB: { lat: -37.216770, lng: 175.095081, label: "Cam A" } },
+      { id: "avg_sh2_pokeno", name: "SH2 Pōkeno to Mangatāwhiri", limit: 90, camA: { lat: -37.226918, lng: 175.025847, label: "Cam B" }, camB: { lat: -37.216770, lng: 175.095081, label: "Cam A" } },
       { id: "avg_sh26_morrins", name: "SH26 Hamilton to Morrinsville", limit: 100, camA: { lat: -37.779810, lng: 175.397190, label: "Cam B" }, camB: { lat: -37.672631, lng: 175.480692, label: "Cam A" } },
       { id: "avg_sh2_matata", name: "SH2 Matatā Coast", limit: 100, camA: { lat: -37.834900, lng: 176.598010, label: "Cam A" }, camB: { lat: -37.878729, lng: 176.728236, label: "Cam B" } },
       { id: "avg_sh5_tumunui", name: "SH5 Tumunui (Rotorua South)", limit: 100, camA: { lat: -38.180551, lng: 176.250324, label: "Cam A" }, camB: { lat: -38.303871, lng: 176.368983, label: "Cam B" } },
@@ -8558,33 +8558,65 @@
     }
 
     async function queryNztaNslrPointLimit(lat, lng, signal = undefined) {
-      const cellKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      const cellKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       if (state.nslrCellCache[cellKey] != null) {
         return state.nslrCellCache[cellKey];
       }
       try {
         if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
         const params =
-          `?geometry=${encodeURIComponent(lng.toFixed(5) + ',' + lat.toFixed(5))}` +
+          `?geometry=${encodeURIComponent(lng.toFixed(6) + ',' + lat.toFixed(6))}` +
           `&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects` +
-          `&distance=18&units=esriSRUnit_Meter&outFields=*&returnGeometry=false&f=json`;
+          `&distance=5&units=esriSRUnit_Meter` +
+          `&outFields=speedCategoryName,speedLimitZoneValue,speedLimitZoneReasonName,speedLimitZoneName,speedLimitZoneStartDate,speedLimitZoneEndDate,whenIneffective,Shape__Area` +
+          `&returnGeometry=false&f=json`;
         const res = await fetch(NZTA_NSLR_QUERY_URL + params, signal ? { signal } : undefined);
         if (!res.ok) return null;
         const data = await res.json();
         const feats = (data && Array.isArray(data.features)) ? data.features : [];
         if (!feats.length) return null;
 
-        // Prefer Permanent / Emergency active records over Seasonal if multiple records overlap
+        const nowMs = Date.now();
         let bestLimit = null;
         let bestRank = -1;
+        let bestArea = Infinity;
+        let bestStart = -Infinity;
+
         feats.forEach(f => {
           const a = f && f.attributes;
+          if (!a) return;
           const lim = parseNztaNslrAttributes(a);
           if (!lim) return;
-          const cat = String((a && (a.speedCategoryName || a.SpeedCategoryName)) || '').toLowerCase();
-          const rank = cat.includes('emergency') ? 3 : cat.includes('permanent') ? 2 : cat.includes('variable') ? 1 : 1;
-          if (rank > bestRank) {
+
+          // Exclude expired / superseded and future-dated records!
+          const endD = a.speedLimitZoneEndDate;
+          const ineff = a.whenIneffective;
+          const startD = a.speedLimitZoneStartDate || 0;
+          if ((endD != null && endD <= nowMs) || (ineff != null && ineff <= nowMs) || startD > nowMs) {
+            return;
+          }
+
+          const cat = String(a.speedCategoryName || '').toLowerCase();
+          const reason = String(a.speedLimitZoneReasonName || '').toLowerCase();
+          const zname = String(a.speedLimitZoneName || '').toUpperCase();
+          const area = Number(a.Shape__Area) || 1e15;
+
+          // Specificity rank: Emergency (4) > road-specific Speed Area (3) > Urban Traffic Area (2) > Default Area background (1)
+          let rank = 1;
+          if (cat.includes('emergency')) rank = 4;
+          else if (reason.includes('speed area') && !zname.includes('DEFAULT SPEED')) rank = 3;
+          else if (reason.includes('urban traffic area') || zname.includes('UTA')) rank = 2;
+
+          // Prefer higher rank, then smaller polygon (most specific corridor), then newest start date
+          const isBetter =
+            rank > bestRank ||
+            (rank === bestRank && area < bestArea) ||
+            (rank === bestRank && area === bestArea && startD > bestStart);
+
+          if (isBetter) {
             bestRank = rank;
+            bestArea = area;
+            bestStart = startD;
             bestLimit = lim;
           }
         });
@@ -8646,7 +8678,7 @@
           costing: 'auto',
           shape_match: 'map_snap',
           filters: {
-            attributes: ['edge.speed_limit', 'edge.speed', 'edge.road_class', 'edge.begin_shape_index', 'edge.end_shape_index'],
+            attributes: ['edge.speed_limit', 'edge.road_class', 'edge.length'],
             action: 'include'
           }
         };
@@ -8659,28 +8691,41 @@
         if (res.ok) {
           const d = await res.json();
           const edges = Array.isArray(d && d.edges) ? d.edges : [];
-          const segs = [];
-          edges.forEach(ed => {
-            const bIdx = Math.min(sampleMeters.length - 1, Math.max(0, ed.begin_shape_index || 0));
-            const eIdx = Math.min(sampleMeters.length - 1, Math.max(bIdx, ed.end_shape_index || bIdx));
-            const sM = sampleMeters[bIdx];
-            const eM = sampleMeters[eIdx];
-            if (eM <= sM) return;
+          const routeTotalM = cumDist[cumDist.length - 1] || 0;
+          const totalEdgeM = edges.reduce((acc, ed) => acc + Math.max(0, (Number(ed.length) || 0) * 1000), 0);
+          const scale = (totalEdgeM > 50 && routeTotalM > 50) ? (routeTotalM / totalEdgeM) : 1;
 
+          const segs = [];
+          let cursorM = 0;
+          let lastKnownLimit = 100;
+          edges.forEach(ed => {
+            const lenM = Math.max(0, (Number(ed.length) || 0) * 1000) * scale;
+            const sM = cursorM;
+            const eM = cursorM + lenM;
+            cursorM = eM;
+            if (lenM < 1) return;
+
+            // Use explicit OSM posted speed_limit only — NEVER treat Valhalla's ETA edge.speed as a legal limit!
             let lim = (ed.speed_limit && ed.speed_limit > 0 && ed.speed_limit < 200)
               ? snapToValidNzSpeedLimit(ed.speed_limit)
               : null;
+            let inferred = false;
             if (!lim) {
               const rc = String(ed.road_class || '').toLowerCase();
-              const est = ed.speed || 80;
               if (rc === 'motorway') lim = 100;
               else if (rc === 'residential' || rc === 'service_other') lim = 50;
-              else lim = snapToValidNzSpeedLimit(est >= 88 ? 100 : est >= 68 ? 80 : est >= 55 ? 60 : 50);
+              else {
+                // Keep previous known limit on untagged rural stretches (will be refined by live NZTA NSLR!)
+                lim = lastKnownLimit;
+                inferred = true;
+              }
+            } else {
+              lastKnownLimit = lim;
             }
-            if (segs.length && segs[segs.length - 1].limitKmh === lim) {
+            if (segs.length && segs[segs.length - 1].limitKmh === lim && segs[segs.length - 1].inferred === inferred) {
               segs[segs.length - 1].endM = eM;
             } else {
-              segs.push({ startM: sM, endM: eM, limitKmh: lim || 100 });
+              segs.push({ startM: sM, endM: eM, limitKmh: lim || 100, inferred });
             }
           });
 
@@ -8716,7 +8761,7 @@
               })
             );
           });
-          cand.camerasResolved.spotCameras.slice(0, 6).forEach(c => {
+          cand.camerasResolved.spotCameras.slice(0, 10).forEach(c => {
             checks.push(
               queryNztaNslrPointLimit(c.snappedLat || c.lat, c.snappedLng || c.lng, sig).then(lim => {
                 if (lim) c.limit = lim;
@@ -8724,7 +8769,28 @@
             );
           });
         }
+        // Refine any untagged (inferred) OSM segments >= 1.2 km directly against official NZTA NSLR
+        if (cand.speedSegments && cand.speedSegments.length) {
+          cand.speedSegments
+            .filter(s => s.inferred && (s.endM - s.startM) >= 1200)
+            .slice(0, 10)
+            .forEach(seg => {
+              const midPt = pointAtMeters(coords, cumDist, (seg.startM + seg.endM) / 2);
+              checks.push(
+                queryNztaNslrPointLimit(midPt[0], midPt[1], sig).then(lim => {
+                  if (lim) {
+                    seg.limitKmh = lim;
+                    seg.inferred = false;
+                  }
+                })
+              );
+            });
+          cand.speedChangePins = buildSpeedChangePinsFromSegments(cand.speedSegments, coords, cumDist);
+        }
         await Promise.all(checks);
+        if (cand.speedSegments && cand.speedSegments.length) {
+          cand.speedChangePins = buildSpeedChangePinsFromSegments(cand.speedSegments, coords, cumDist);
+        }
       } catch (err) {}
 
       if (state.routeCandidates[state.selectedRouteIdx] === cand || state.selectedRouteIdx === candIdx) {
@@ -8741,7 +8807,11 @@
       const inAvg = state.routeAvgZones.find(z => alongM >= z.startMeters - 20 && alongM <= z.endMeters + 20);
       if (inAvg && inAvg.limitKmh) return inAvg.limitKmh;
 
-      // 2. Check route speed segments profile
+      // 2. If right at a fixed Spot / Red-Light camera, lock the sign directly to the camera's certified road limit
+      const nearCam = state.routeSpotCameras.find(c => Math.abs((c.distMeters || 0) - alongM) <= 80);
+      if (nearCam && nearCam.limit) return nearCam.limit;
+
+      // 3. Check exact edge.length-aligned route speed segments profile
       const segs = state.routeSpeedSegments;
       if (segs && segs.length) {
         for (let i = 0; i < segs.length; i++) {
@@ -8756,21 +8826,19 @@
 
     function pollLiveNslrAtRider(lat, lng, alongM) {
       const now = Date.now();
-      const cellKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      const cellKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       if (state.nslrCellCache[cellKey] != null) {
-        const cached = state.nslrCellCache[cellKey];
-        state.currentSpeedLimitKmh = cached;
+        state.currentSpeedLimitKmh = state.nslrCellCache[cellKey];
         return;
       }
-      if (cellKey === state.lastNslrCellKey || (now - state.lastNslrPollAt) < 4500) return;
+      if (cellKey === state.lastNslrCellKey || (now - state.lastNslrPollAt) < 3500) return;
       state.lastNslrCellKey = cellKey;
       state.lastNslrPollAt = now;
 
+      // Never mutate an entire multi-km route segment from a single GPS point — update live readout only!
       queryNztaNslrPointLimit(lat, lng).then(lim => {
         if (!lim || !state.navActive) return;
         state.currentSpeedLimitKmh = lim;
-        const seg = (state.routeSpeedSegments || []).find(s => alongM >= s.startM && alongM <= s.endM);
-        if (seg) seg.limitKmh = lim;
       });
     }
 
@@ -8867,7 +8935,7 @@
         // Voice warning once if measured average exceeds limit by >= 3.5 km/h after 450m in zone
         if (!sess.overWarned && distInZoneM > 450 && measuredAvgKmh >= sess.limitKmh + 3.5) {
           sess.overWarned = true;
-          say(`Caution, average speed is ${Math.round(measuredAvgKmh)} kilometres per hour in a ${sess.limitKmh} zone.`, { category: 'alert', priority: 3 });
+          say(`Caution, average speed is ${Math.round(measuredAvgKmh)} kilometres per hour in ${sess.limitKmh === 80 ? 'an' : 'a'} ${sess.limitKmh} zone.`, { category: 'alert', priority: 3 });
         }
 
         renderActiveAvgZoneUI(sess, distInZoneM, totalZoneM, remZoneM, holdTargetKmh);

@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'motonz-shell-v7';
+const SHELL_CACHE = 'motonz-shell-v8';
 const TILE_CACHE = 'motonz-tiles-v1';
 const SHELL_ASSETS = [
   './',
