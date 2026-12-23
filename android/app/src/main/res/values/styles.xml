@@ -1,0 +1,9 @@
+<resources>
+    <style name="Moto" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#0A1218</item>
+        <item name="android:colorAccent">#B8FC55</item>
+        <item name="android:navigationBarColor">#0A1218</item>
+        <item name="android:statusBarColor">#0A1218</item>
+    </style>
+</resources>
