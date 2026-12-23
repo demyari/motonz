@@ -32,7 +32,7 @@ class RideStore(private val dir: File) {
     fun save(ride: Ride) {
         val text = JSONObject().put("title",ride.title).put("route",ride.route.source)
             .put("bends",ride.options.bends).put("avoidHighways",ride.options.avoidHighways)
-            .put("sealed",ride.options.sealed).put("checksum",checksum(ride.route.source)).put("version",1).toString()
+            .put("style",ride.options.style.name).put("offline",ride.options.offline).put("sealed",ride.options.sealed).put("checksum",checksum(ride.route.source)).put("version",1).toString()
         write(file(ride.id),text)
         check(load(ride.id).route.source == ride.route.source)
     }
@@ -42,7 +42,8 @@ class RideStore(private val dir: File) {
         val raw = stored.getString("route")
         require(checksum(raw) == stored.getString("checksum"))
         return Ride(stored.getString("title"),Route.parse(raw),id,Options(stored.optBoolean("bends"),
-            stored.optBoolean("avoidHighways"),stored.optBoolean("sealed",true)))
+            stored.optBoolean("avoidHighways"),stored.optBoolean("sealed",true),
+            Style.valueOf(stored.optString("style",if(stored.optBoolean("bends")) "TWISTY" else "DIRECT")),stored.optBoolean("offline")))
     }
     fun list(): List<Saved> = dir.listFiles().orEmpty().filter { it.extension == "route" }
         .sortedByDescending { it.lastModified() }.map { f ->

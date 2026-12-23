@@ -30,7 +30,9 @@ class MainActivity : Activity(), LocationListener {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var input: EditText
-    private lateinit var bends: CheckBox
+    private var loadingPack=false
+    private var packFailed=false
+    private val modes=arrayOf("2D · Low power","3D · Roadster","3D · Cruiser","3D · Adventure","3D · Touring","3D · Sport")
     private lateinit var highways: CheckBox
     private lateinit var sealed: CheckBox
     private lateinit var action: Button
@@ -41,6 +43,9 @@ class MainActivity : Activity(), LocationListener {
     private var fix: Location? = null
     private var tracking = false
     private var darkMode = false
+    private var automaticGlance=true
+    private lateinit var changeDisplay:()->Unit
+    private var mappedCameras=emptyList<Double>()
     private val garage by lazy { Garage(this) }
     private var destination = ""
     private var options = Options(false,false,true)
@@ -89,17 +94,19 @@ class MainActivity : Activity(), LocationListener {
         setContentView(root)
         garage.selected()?.let { options = it.roads }
         plan()
+
     }
 
     private fun plan() {
         generation++
         currentRide = null
         root.keepScreenOn = false
+        window.attributes=window.attributes.apply { screenBrightness=-1f }
         root.removeAllViews()
         root.setBackgroundColor(dark)
         val box = column()
         root.add(ScrollView(this).apply { addView(box) }, -1)
-        box.add(label("MOTO   /   NZ       •       BETA",15,lime))
+        box.add(label("MOTO   /   NZ",15,lime))
         box.add(label("Where to?",36))
         status = label(if (fix == null) "Use GPS to set your starting point" else "GPS ready",16,muted)
         box.add(status)
@@ -118,33 +125,42 @@ class MainActivity : Activity(), LocationListener {
             minHeight = dp(48)
             isChecked = value
         }
-        bends = check("Prefer winding roads",options.bends)
+        style=Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,Style.values().map { it.title+" roads" })
+            setSelection(options.style.ordinal)
+            minimumHeight=dp(52)
+        }
+        local=check(if(Maps.atlas!=null)"Route offline · NZ map" else "Offline routing · preparing map",Maps.atlas!=null && prefs.getBoolean("offline",true))
+        local.isEnabled=Maps.atlas!=null
+        local.setOnCheckedChangeListener { _,enabled -> if(Maps.atlas!=null)prefs.edit().putBoolean("offline",enabled).apply() }
         highways = check("Avoid highways where possible",options.avoidHighways)
         sealed = check("Prefer sealed roads",options.sealed)
         val bikes = button(garage.selected()?.name ?: "Choose motorcycle") {}
         bikes.setOnClickListener {
-            garage.choose(Options(bends.isChecked,highways.isChecked,sealed.isChecked)) { selected ->
+            garage.choose(selected()) { selected ->
                 generation++
                 action.isEnabled = true
                 action.text = if (tracking) "Find route" else "Use GPS"
                 bikes.text = selected?.name ?: "Choose motorcycle"
                 options = selected?.roads ?: Options(false,false,true)
-                bends.isChecked = options.bends
+                style.setSelection(options.style.ordinal)
                 highways.isChecked = options.avoidHighways
                 sealed.isChecked = options.sealed
             }
         }
         box.add(bikes)
-        box.add(bends)
+        box.add(style)
+        box.add(local)
         box.add(highways)
         box.add(sealed)
         action = button(if (tracking) "Find route" else "Use GPS",true) {
-            if (!tracking) enableGps() else search()
+            if (loadingPack) message("Preparing offline roads…") else if (!tracking) enableGps() else search()
         }
         box.add(action)
+        toolsPanel(box)
         box.add(button("Saved routes & recovery") { savedRoutes() })
         box.add(label("Rides you start are saved privately on this phone. Delete them in Saved routes.",14,muted))
-        box.add(label("Search uses Android’s geocoder. Routing sends your start and destination to the public Valhalla server. Road preferences depend on map coverage.",14,muted))
+        box.add(label("Online search uses Android’s geocoder. Online routing sends start, stops and destination to Valhalla. Local routing uses the installed map only.",14,muted))
         box.add(label("Early build  •  GPS continues during active rides until you end the ride. Use for stationary testing.\n© OpenStreetMap contributors",14,muted))
     }
 
@@ -215,18 +231,66 @@ class MainActivity : Activity(), LocationListener {
         }
     }
     private fun message(value: String) = Toast.makeText(this,value,Toast.LENGTH_LONG).show()
-    private fun search() {
-        if (fix?.fresh() != true) return message("Waiting for precise GPS.")
-        destination = input.text.toString().trim()
-        if (destination.isBlank()) return message("Enter a destination.")
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken,0)
-        val query = destination
-        val prefs = Options(bends.isChecked,highways.isChecked,sealed.isChecked)
-        val pieces = query.split(',').map { it.trim().toDoubleOrNull() }
-        if (pieces.size == 2 && pieces.all { it != null }) {
-            val target = Geo(pieces[0]!!,pieces[1]!!)
-            if (target.lat !in -48.0..-33.0 || target.lon !in 165.0..180.0) return message("Enter mainland NZ coordinates.")
-            calculate(target, query, prefs)
+    private val prefs by lazy { getSharedPreferences("rideDisplay",MODE_PRIVATE) }
+    private val via=mutableListOf<Stop>()
+    private var home:Geo?
+        get()=prefs.getString("home",null)?.let { coordinates(it) }
+        set(g){ prefs.edit().putString("home",g?.let{"${it.lat},${it.lon}"}).apply() }
+    private fun coordinates(raw:String):Geo? {
+        val pair=raw.split(',').map{ it.trim().toDoubleOrNull() }
+        if(pair.size!=2)return null
+        val g=Geo(pair[0] ?: return null,pair[1] ?: return null)
+        return g.takeIf { it.lat in -48.0..-33.0 && it.lon in 165.0..180.0 }
+    }
+    private lateinit var style:Spinner
+    private lateinit var local:CheckBox
+    private fun selected()=Options(style.selectedItemPosition>=2,highways.isChecked,sealed.isChecked,
+        Style.values()[style.selectedItemPosition],local.isChecked)
+    private fun openPack() {
+        if(loadingPack || Maps.atlas!=null)return
+        loadingPack=true
+        packFailed=false
+        status.text="Preparing offline NZ roads…"
+        action.isEnabled=false
+        io.execute {
+            val result=runCatching {
+                val hash=assets.open("nz.sha256").bufferedReader().use { it.readText().trim() }
+                Pack.open(filesDir,hash){assets.open("nz.zip")}
+            }
+            runOnUiThread {
+                loadingPack=false
+                if(isDestroyed || isFinishing) { result.getOrNull()?.close();return@runOnUiThread }
+                result.onSuccess { map ->
+                    if(Maps.atlas==null) Maps.atlas=map else map.close()
+                    local.text="Route offline · NZ map"
+                    local.isEnabled=true
+                    local.isChecked=prefs.getBoolean("offline",true)
+                    status.text=if(fix==null)"NZ map ready · Use GPS or preview a ride" else "GPS ready"
+                }.onFailure {
+                    packFailed=true
+                    status.text="NZ map unavailable. Free storage and retry in NZ map pack."
+                }
+                action.isEnabled=true
+            }
+        }
+    }
+
+    private fun inputText()=input.text.toString().trim()
+    private fun chooseDocument(code:Int) {
+        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        runCatching {startActivityForResult(i,code)}.onFailure {message("File picker unavailable")}
+    }
+    private fun resolve(query:String,o:Options,done:(Geo,String)->Unit) {
+        coordinates(query)?.let { done(it,query);return }
+        if(o.offline) {
+            val list=Maps.atlas?.towns.orEmpty().filter { it.title.contains(query,true) }
+                .sortedBy { if(it.title.equals(query,true))0 else it.title.length }.take(20)
+            if(list.isEmpty())return message("No local town match. Try NZ coordinates.")
+            AlertDialog.Builder(this).setTitle("Choose town").setItems(list.map {
+                String.format(Locale.US,"%s   %.3f, %.3f",it.title,it.geo.lat,it.geo.lon)
+            }.toTypedArray()){_,i->
+                runRequest({ Maps.atlas!!.roadPoint(list[i].geo,o) },"No nearby road found."){done(it,list[i].title)}
+            }.show()
             return
         }
         runRequest({
@@ -238,19 +302,90 @@ class MainActivity : Activity(), LocationListener {
             else {
                 val names = choices.map { it.getAddressLine(0) ?: "${it.latitude}, ${it.longitude}" }
                 AlertDialog.Builder(this).setTitle("Choose destination").setItems(names.toTypedArray()) { _,i ->
-                    calculate(Geo(choices[i].latitude,choices[i].longitude), names[i], prefs)
+                    done(Geo(choices[i].latitude,choices[i].longitude),names[i])
                 }.show()
             }
         }
     }
+    private fun search() {
+        if (fix?.fresh() != true) return message("Waiting for precise GPS.")
+        destination=inputText()
+        if (destination.isBlank()) return message("Enter a destination.")
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken,0)
+        if(loadingPack)return message("Preparing offline roads…")
+        val o=selected()
+        resolve(destination,o){g,name->calculate(g,name,o)}
+    }
     private fun calculate(target: Geo, name: String, prefs: Options) {
         val from = fix?.takeIf { it.fresh() }?.geo() ?: return message("GPS lost. Try again.")
         options = prefs
-        runRequest({ Routing.fetch(from,target,prefs) }) { route ->
+        val stops=via.toList()
+        runRequest({ Maps.calculate(from,target,prefs,stops) },
+            if(prefs.offline)"No offline route found. Try a closer road or shorter legs." else "Check GPS, stops and network.") { route ->
             overview(Ride(name,route,options=prefs),false,null)
         }
     }
-
+    private fun loop() {
+        if(Maps.atlas==null)return message("Wait for the NZ map to load.")
+        val o=selected().copy(offline=true)
+        val lengths=listOf(40,80,120,200)
+        AlertDialog.Builder(this).setTitle("Offline loop · approximate length").setItems(lengths.map{"$it km"}.toTypedArray()){_,i->
+            AlertDialog.Builder(this).setTitle("Head towards").setItems(arrayOf("North","East","South","West")){_,j->
+                val start=fix?.takeIf{it.fresh()}?.geo()
+                if(start==null)message("Use GPS first.")
+                else runRequest({ Maps.loop(start,lengths[i],j*90,o) },"No suitable loop there. Try another direction or length.") {
+                    overview(Ride("Round trip",it,options=o),false,null)
+                }
+            }.show()
+        }.show()
+    }
+    private fun toolsPanel(box:LinearLayout) {
+        val list=column()
+        fun update(){
+            list.removeAllViews()
+            via.forEachIndexed { i,v ->list.add(button("Remove · ${v.title}") {via.removeAt(i);update()}) }
+        }
+        update()
+        box.add(list)
+        box.add(pair(button("Add stop") {
+            val name=inputText()
+            if(name.isBlank())message("Type the stop above, then tap Add stop.")
+            else if(via.size>=15)message("Up to 15 stops.")
+            else if(loadingPack)message("Preparing offline roads…")
+            else resolve(name,selected()){g,n->via.add(Stop(g,n));input.setText("");update()}
+        },button("Plan loop"){loop()}))
+        box.add(pair(button("Ride home"){
+            val h=home
+            if(h==null)message("Set home first.") else if(loadingPack)message("Preparing offline roads…") else calculate(h,"Home",selected())
+        },button("Set home"){
+            val g=fix?.takeIf{it.fresh()}?.geo()
+            AlertDialog.Builder(this).setTitle("Home on this phone").setMessage("Save the current GPS position as home?")
+                .setPositiveButton("Save"){_,_->if(g==null)message("Use GPS first.") else {home=g;message("Home saved")}}
+                .setNeutralButton("Forget"){_,_->home=null}.setNegativeButton("Cancel",null).show()
+        }))
+        box.add(pair(button("Import GPX"){chooseDocument(3)},button("NZ map pack"){
+            val map=Maps.atlas
+            val details=map?.let { "Offline roads ready · ${it.date}\n${it.towns.size} places · ${it.stations.size} fuel stations · ${it.cameras.size} mapped cameras.\n\nOffline search accepts towns and coordinates. For voice guidance, install an English voice on your phone." }
+                ?: "Map unavailable. Allow 150 MB of free storage for the bundled map."
+            val prompt=AlertDialog.Builder(this).setTitle("New Zealand map")
+                .setMessage(details+"\n\nCoverage varies. © OpenStreetMap contributors, ODbL · Geofabrik · Mapzen Terrain Tiles, NASA JPL and NOAA.")
+                .setNegativeButton("Close",null)
+            if(map==null)prompt.setPositiveButton("Retry"){_,_->openPack()}
+            prompt.show()
+        }))
+        box.add(button("Try a sample ride · no GPS"){demo()})
+        box.add(button("Ride display"){
+            AlertDialog.Builder(this).setTitle("Ride display").setSingleChoiceItems(modes,prefs.getInt("mode",1)){_,i->
+                prefs.edit().putInt("mode",i).apply()
+            }.displayOptions().show()
+        })
+    }
+    private fun AlertDialog.Builder.displayOptions():AlertDialog.Builder =
+        setPositiveButton("Done",null).setNeutralButton("Auto glance"){
+            _,_->val enabled=!prefs.getBoolean("auto",true)
+            prefs.edit().putBoolean("auto",enabled).apply()
+            message(if(enabled)"Glance between turns" else "Map always visible")
+        }
     private fun savedRoutes() {
         runRequest({ store.list() to runCatching { store.current() }.getOrNull() },
             "Couldn’t read saved routes.") { (routes,last) ->
@@ -273,12 +408,85 @@ class MainActivity : Activity(), LocationListener {
             }.show()
     }
 
-    private fun overview(ride: Ride, saved: Boolean, resume: Double?) {
+    private fun demo() {
+        val map=Maps.atlas ?: return message("Wait for the NZ map to load.")
+        val o=selected().copy(offline=true)
+        runRequest({
+            val from=map.roadPoint(map.towns.first { it.title=="Pukekohe" }.geo,o)
+            val to=map.roadPoint(map.towns.first { it.title=="Hamilton" }.geo,o)
+            map.route(from,to,o,emptyList())
+        },"Couldn’t load the sample route.") { overview(Ride("Pukekohe to Hamilton · sample",it,options=o),false,null,sample=true) }
+    }
+
+    // A preview never starts RideService, writes a recovery point or consumes a simulated GPS fix.
+    private fun preview(route:Route,at:Double) {
+        val panel=column().apply {setPadding(dp(12),0,dp(12),0)}
+        val view=RideView(this,route).apply { overview=false; mode=prefs.getInt("mode",1) }
+        val caption=label("",16)
+        val slider=SeekBar(this).apply { max=10000 }
+        var playing=false
+        var d=at
+        fun show(m:Double){
+            d=m.coerceIn(0.0,route.length)
+            view.position=d
+            val cue=route.next(d)
+            caption.text="${format(d)}  /  ${format(route.length)}\n"+(if(route.track)"Follow track" else "${format(cue.at-d)} · ${cue.text}")
+            slider.progress=(10000*d/route.length).roundToInt()
+        }
+        val play=button("Play",true){}
+        val tick=object:Runnable {
+            override fun run(){
+                if(!playing || !active){playing=false;play.text="Play";return}
+                show(d+12)
+                if(d>=route.length){playing=false;play.text="Replay"} else handler.postDelayed(this,450)
+            }
+        }
+        play.setOnClickListener {
+            handler.removeCallbacks(tick)
+            playing=!playing
+            play.text=if(playing)"Pause" else "Play"
+            if(playing){if(d>=route.length)show(0.0);handler.post(tick)}
+        }
+        slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){if(user)show(route.length*p/10000)}
+            override fun onStartTrackingTouch(bar:SeekBar){}
+            override fun onStopTrackingTouch(bar:SeekBar){}
+        })
+        panel.add(view,dp(280))
+        panel.add(caption)
+        panel.add(slider,dp(42))
+        panel.add(pair(play,button("Next turn"){show(route.cues.firstOrNull { it.at>d+25 }?.let{it.at-20} ?: route.length)}))
+        panel.add(button("Change view"){view.mode=(view.mode+1)%modes.size;message(modes[view.mode])})
+        show(d)
+        AlertDialog.Builder(this).setTitle("Simulation · no live guidance")
+            .setView(ScrollView(this).apply {addView(panel)}).setNegativeButton("Close",null).show()
+            .setOnDismissListener { playing=false;handler.removeCallbacks(tick) }
+    }
+
+    private fun overview(ride: Ride, saved: Boolean, resume: Double?, initialKm:Int?=null, sample:Boolean=false) {
         val route = ride.route
+        val track=route.track
+        val offset=resume ?: 0.0
+        val dialog = AlertDialog.Builder(this).setTitle(if(track)"GPX track" else "Route overview")
+            .setNegativeButton("Close",null).create()
         val panel = column().apply { setPadding(dp(16),0,dp(16),dp(12)) }
         panel.add(label(ride.title,18))
         panel.add(label(format(route.length),26,lime))
         panel.add(RideView(this,route).apply { position = resume },dp(200))
+        panel.add(button("Preview ride · simulation",sample){ preview(route,offset) })
+        if(sample) {
+            panel.add(label("Preview only · GPS and voice guidance stay off in the simulation.",15,muted))
+            dialog.setView(ScrollView(this).apply { addView(panel) })
+            dialog.show()
+            return
+        }
+        if(track)panel.add(label("Follow the imported line. No turns or rerouting.",16,muted))
+        else {
+            val minutes=(route.eta(route.length)/60).roundToInt()
+            panel.add(label("About $minutes min · ${route.bendCount()} bends · ${ride.options.style.title}",16,muted))
+            for(s in route.stages.dropLast(1))panel.add(label("${format(s.end)} · ${s.stop.title}" +
+                (if(s.stop.grade>0)" · ${s.stop.grade} RON" else ""),16))
+        }
         garage.selected()?.let { bike ->
             panel.add(label("Fuel check · ${bike.name}",18,lime))
             val remaining = EditText(this).apply {
@@ -294,7 +502,12 @@ class MainActivity : Activity(), LocationListener {
                     return
                 }
                 val trip = bike.plan(route.length,km)
-                estimate.text = if (resume == null) trip.describe() else
+                val fills=route.stages.filter{it.stop.grade>0 && it.end>offset}
+                estimate.text = if(fills.isNotEmpty()){
+                    val gap=route.fuelGap(bike,km,offset)
+                    if(gap==null)"Estimated reserve maintained with planned ${bike.grade} RON refills."
+                    else "Refuel by ${format(gap-offset)} from here · only ${bike.grade} RON stops count."
+                } else if (resume == null) trip.describe() else
                     "Resuming here · " + bike.plan(route.length-resume,km).describe() +
                     "\nFrom the start · " + trip.describe()
             }
@@ -305,25 +518,62 @@ class MainActivity : Activity(), LocationListener {
             })
             panel.add(remaining)
             panel.add(estimate)
+            if(!track)panel.add(button("Find ${bike.grade} RON stops"){
+                val km=remaining.text.toString().toIntOrNull()
+                val atlas=Maps.atlas
+                if(km==null || km !in 0..bike.rangeKm)message("Enter your current range.")
+                else if(km<=bike.reserveKm)message("At reserve. Refuel before riding.")
+                else if(atlas==null)message("Wait for the NZ map to load.")
+                else if(route.fuelGap(bike,km,offset)==null)message("No extra fuel stop needed by this estimate.")
+                else runRequest({route.stationChoices(atlas.stations,bike,km,offset)},"Station search failed."){choices->
+                    if(!dialog.isShowing || remaining.text.toString().toIntOrNull()!=km)return@runRequest
+                    if(choices.isEmpty())message("No mapped ${bike.grade} RON match before reserve. Verify separately.")
+                    else AlertDialog.Builder(this).setTitle("Approximate distance · check opening and stock")
+                        .setItems(choices.map{(s,d)->"${format(d-offset)} · ${s.title}\n${s.hours.ifBlank { "Hours unknown" }}"} .toTypedArray()){_,i->
+                            runRequest({ride.insertFuel(bike,km,offset,choices[i])},"Couldn’t route to this stop within reserve. Try another."){next->
+                                if(dialog.isShowing && remaining.text.toString().toIntOrNull()==km){dialog.dismiss();overview(next,false,null,km)}
+                            }
+                        }.show()
+                }
+            })
+            if(initialKm!=null)remaining.setText(initialKm.toString())
             panel.add(label("Estimate only. Assumes full refills. Station locations and fuel availability are unverified.",14,muted))
         }
         val details = if (saved) "Offline trace and ${route.cues.size} directions verified."
             else "Save to keep the route trace and directions offline."
-        panel.add(label("$details No offline basemap. Rerouting needs data.",15,muted))
+        panel.add(label(details,15,muted))
+        val brief=label("",15)
+        if(!track)panel.add(button("Weather along route"){
+            brief.text="Checking forecast…"
+            runRequest({runCatching {route.forecast(offset,System.currentTimeMillis()/1000)}.getOrNull()}) {
+                brief.text=it?.let { "Departing now · stops excluded\n$it\nOpen-Meteo · CC BY 4.0" } ?: "Forecast unavailable"
+            }
+        })
+        panel.add(button("Check NZTA events"){
+            brief.text="Checking road events…"
+            runRequest({runCatching {Traffic.refresh(route,offset)}.getOrNull()}) { events->
+                brief.text=when {
+                    events==null -> "NZTA feed unavailable."
+                    events.isEmpty() -> "No nearby events returned. Coverage is incomplete."
+                    else -> "Near route · NZTA · check signs\n"+events.take(12).joinToString("\n") { "${format(it.at-offset)} · ${it.text}" }
+                }
+            }
+        })
+        panel.add(brief)
+        panel.add(label("Weather shares sampled coordinates with Open-Meteo. NZTA checks use a national feed. Reports and camera locations can be incomplete.",14,muted))
         val reroute = CheckBox(this).apply {
-            text = "Automatically reroute online"
+            text = if(ride.options.offline)"Reroute using NZ pack" else "Automatically reroute online"
             minHeight = dp(48)
         }
-        panel.add(reroute)
-        panel.add(label("When enabled, going off route sends your location and destination to Valhalla, including with the phone locked.",14,muted))
+        if(!track)panel.add(reroute)
+        if(!ride.options.offline)panel.add(label("Online rerouting shares your position and remaining stops with Valhalla even when locked. Recheck fuel after changes.",14,muted))
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             panel.add(button("Allow ride notifications") {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),2)
             })
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Route overview")
-            .setView(ScrollView(this).apply { addView(panel) }).setNegativeButton("Close",null).create()
+        dialog.setView(ScrollView(this).apply { addView(panel) })
         fun begin(offset: Double?) {
             dialog.dismiss()
             if (!tracking) {
@@ -360,12 +610,19 @@ class MainActivity : Activity(), LocationListener {
             runCatching { startActivityForResult(intent,2) }.onFailure { export = null; message("No file picker available.") }
         })
         if (saved) panel.add(button("Delete route") { dialog.dismiss(); confirmDelete(ride.id) })
+
         dialog.show()
     }
 
     @Deprecated("Android activity result")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code,result,data)
+        if (code==3 && result==RESULT_OK) {
+            val picked=data?.data ?: return
+            val source=runCatching {contentResolver.openInputStream(picked)}.getOrNull() ?: return message("Cannot read file.")
+            runRequest({source.use { importGpx(it) }},"Choose one continuous NZ track or route under 5 MB."){overview(it,false,null)}
+            return
+        }
         if (code != 2) return
         val ride = export ?: return
         export = null
@@ -391,7 +648,17 @@ class MainActivity : Activity(), LocationListener {
         currentRide = ride
         root.removeAllViews()
         root.keepScreenOn = true
-        trace = RideView(this,route).apply { overview = false }
+        automaticGlance=prefs.getBoolean("auto",true)
+        darkMode=false
+        mappedCameras=emptyList()
+        io.execute {
+            val positions=Maps.atlas?.cameras.orEmpty().mapNotNull { g ->
+                val (d,side)=route.nearest(g)
+                d.takeIf{side<40}
+            }.sorted()
+            runOnUiThread { if(currentRide===ride)mappedCameras=positions }
+        }
+        trace = RideView(this,route).apply { overview = false;mode=prefs.getInt("mode",1) }
         distance = label("",42,lime)
         instruction = label("",24)
         info = label("",17,muted)
@@ -400,11 +667,13 @@ class MainActivity : Activity(), LocationListener {
         root.add(trace,0,1f)
         val glance = button("Glance") {}
         fun mode() {
+            window.attributes=window.attributes.apply {screenBrightness=if(darkMode)0.12f else -1f}
             trace.visibility = if (darkMode) View.GONE else View.VISIBLE
             root.setBackgroundColor(if (darkMode) Color.BLACK else dark)
             glance.text = if (darkMode) "Route" else "Glance"
         }
-        glance.setOnClickListener { darkMode = !darkMode; mode() }
+        changeDisplay=::mode
+        glance.setOnClickListener { automaticGlance=false;darkMode = !darkMode; mode() }
         mode()
         root.add(pair(glance,button("End ride") {
             AlertDialog.Builder(this).setMessage("End this ride?").setNegativeButton("Keep riding",null)
@@ -421,11 +690,18 @@ class MainActivity : Activity(), LocationListener {
         }
         if (currentRide?.id != state.ride.id) showRide(state.ride)
         if (state.cue == null) {
+            if(automaticGlance && darkMode){darkMode=false;changeDisplay()}
             trace.position = null
             distance.text = "—"
             instruction.text = state.status
             info.text = "Guidance paused"
             return
+        }
+        val camera=mappedCameras.any {it-state.distance in 0.0..450.0}
+        val event=Traffic.nearby(state.ride.route,state.distance,System.currentTimeMillis())
+        if(automaticGlance){
+            val quiet=state.ahead>600 && !camera && event==null && !state.ride.route.track
+            if(quiet!=darkMode){darkMode=quiet;changeDisplay()}
         }
         trace.position = state.distance
         distance.text = when {
@@ -433,14 +709,21 @@ class MainActivity : Activity(), LocationListener {
             state.ahead <= 5 -> "Now"
             else -> format(state.ahead)
         }
-        instruction.text = state.cue.text
-        info.text = "${state.speed ?: "—"} km/h   ·   ${format(state.left)} left"
+        instruction.text = when {
+            state.ride.route.track && state.left>8 -> "Follow GPX track"
+            event!=null && state.ahead>350 -> event.text
+            else -> state.cue.text
+        }
+        val limit=state.ride.route.limit(state.distance)
+        info.text = "${state.speed ?: "—"} km/h"+(limit?.let{" · Mapped $it"} ?: "")+
+            (if(camera)" · Camera nearby" else " · ${format(state.left)} left")
     }
     override fun onStart() {
         super.onStart()
         active = true
         RideSession.observer = ::display
         RideSession.publish()
+        if(currentRide==null && Maps.atlas==null && !packFailed)openPack()
         if (tracking && currentRide == null) enableGps()
     }
     override fun onStop() {

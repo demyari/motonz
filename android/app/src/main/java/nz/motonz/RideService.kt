@@ -136,8 +136,9 @@ class RideService : Service(), LocationListener {
         if (nav.state.cue != null && now()-lastSaved >= 20000) persist(nav.state,false)
         if (token == null) return
         val old = nav.state.ride
+        val via=old.route.remaining(nav.state.distance)
         network.execute {
-            val replacement = runCatching { Routing.fetch(fix.here,old.route.end,old.options) }.getOrNull()
+            val replacement = runCatching { Maps.calculate(fix.here,old.route.end,old.options,via) }.getOrNull()
             main.post {
                 if (navigator !== nav) return@post
                 if (nav.replace(token,replacement,now())) {

@@ -1,46 +1,42 @@
-# MotoNZ for Android
+# MotoNZ for Android · 0.2.0
 
-The native Kotlin app lives in this directory. The web files at the repository root are independent.
+Native Kotlin app for stationary evaluation on Android 8 or newer. The web version in the repository root is independent.
 
-## Build
+## First run
 
-Open this directory as a project in Android Studio. Use JDK 17, Gradle 8.11.1, Android SDK 35 and Build Tools 35.0.0. With Gradle installed, run `gradle :app:testDebugUnitTest :app:assembleDebug` here. The output is `app/build/outputs/apk/debug/app-debug.apk`. Keep signing material outside the project.
+Allow roughly 150 MB free after installation. The app unpacks the bundled New Zealand roads and terrain into private storage on first launch, verifies the archive and opens the index. No additional download is required. Select **Try a sample ride** and then **Preview ride** to explore Pukekohe to Hamilton without location access. Scrub the route, play it, jump ahead to a turn or switch between the 2D view and five 3D motorcycle markers. Simulation does not start the location service or feed positions into real guidance.
 
-## Current scope
+For live testing, enable precise location and choose **Use GPS**. Offline town search and NZ coordinates use the installed map. Online address search uses Android’s geocoder. Selecting online routing sends the start, destination and any stops to the public Valhalla demo service. Use this only for light testing. Arrange suitable service hosting before distribution.
 
-This development build is for stationary testing. The app requests precise GPS when you choose Use GPS. Enter mainland New Zealand coordinates or select a match from Android's geocoder. Find route sends endpoints and route preferences to the [public Valhalla service](https://github.com/valhalla/valhalla#demo-server). It uses motorcycle costing with optional curvature and highway preferences. Road surface coverage varies. The public service is for light development use. Arrange hosting or coordinate with its operators before distribution.
+## Planning
 
-The ride screen shows a north-up route trace, upcoming manoeuvre, distance and speed when available. Glance hides the trace. Android text to speech requires an English voice. Starting a ride hands GPS and speech to a location foreground service. The service runs independently of the display until End ride. The notification can reopen MotoNZ or end the ride. Enabling notifications is optional. If notifications are disabled, use the in-app End ride control. The app does not request always-on location permission. A poor fix or a significant deviation suspends instructions. The matcher is experimental and cannot disambiguate all parallel roads or crossings.
+- Choose Direct, Scenic, Twisty or Technical. Avoiding highways is a preference. The sealed setting excludes known unpaved roads offline, but unknown surfaces may still be returned.
+- Add up to 15 stops or set a local home location. Round trips start at the current fix and use their own offline waypoints. Their length and direction are approximate. Routes can overlap or fail when the local road network or search budget is insufficient.
+- Save motorcycle profiles with a preferred petrol grade and reserve. Enter the estimated range left before planning refills. Station search only offers mapped matches for that grade. Selecting a stop recalculates the detour and checks the distance to the stop. A full refill is assumed at each matching stop. Verify actual grade, access, opening hours and range independently.
+- The optional forecast sends rounded points to Open-Meteo. Times assume immediate departure without breaks. The NZTA button downloads a national events feed and matches nearby active reports. Results can be incomplete or relate to adjacent roads. Nearby event prompts expire after 15 minutes or at the event end. They do not block roads in the router.
+- GPX import accepts one NZ track segment or route up to 5 MB and 60,000 points. Imported tracks provide a line without inferred turns or rerouting.
 
-## Motorcycle profiles and pre-ride fuel check
+## Riding and recovery
 
-Choose motorcycle to save a name, full-tank range, reserve distance, preferred petrol grade and road settings locally. A new route uses the selected preferences. A saved route keeps its existing geometry and the options used to calculate it.
+The foreground location service handles GPS and speech while the phone is locked. Use an installed English voice for offline speech. Elevated GPS uncertainty or a significant deviation pauses guidance. Optional rerouting uses the selected routing mode and remaining stops. Online rerouting can transmit location in the background. Recheck fuel after changes. End the ride from the screen or notification.
 
-In Route overview, enter the current estimated range in kilometres, including the reserve. This value is deliberately blank each time. MotoNZ deducts the chosen reserve before estimating the first refuel distance. The minimum number of stops assumes a full refill each time and ideal station spacing. For interrupted rides the screen shows separate figures for resuming and starting again. Actual consumption, detours and station availability can change the result. No station or fuel grade availability is implied.
+Glance dims the screen and hides the moving map between manoeuvres. **Ride display** selects the default marker or 2D mode. The 3D scene uses projected geometry, simplified building heights and coarse relief. Roads and the navigation overlay are drawn above terrain. The map and matcher are experimental. In particular, crossings, divided roads, conditional access, turn restrictions and speed changes may be missing or misinterpreted. Follow posted signs and do not rely on this build for riding.
 
-## Rerouting
+Rides are stored locally with a recovery point updated about every 20 seconds during valid guidance. Reopening checks the stored route checksum. Resuming needs a fresh nearby fix. Removing a route does not delete exported GPX copies.
 
-Automatic rerouting is an opt-in setting for each ride. When enabled, an off-route event can send the current location and destination to Valhalla while the screen is off. The app requires at least three reliable off-route fixes spanning five seconds. It waits at least 45 seconds between requests. It discards late replies after signal loss or rejoining, and checks the new route against the latest position and original destination. A valid replacement keeps road preferences and gets a separate saved entry. The original ride remains available. Without a usable replacement, guidance stays paused until a reliable match.
+## Rebuild
 
-## Saved routes and recovery
+From this directory, install Python 3, osmium 4.4 and Pillow, plus unzip and sha256sum. Use a New Zealand OSM PBF extract from [Geofabrik](https://download.geofabrik.de/australia-oceania/new-zealand.html). Run the following in a Bash shell.
 
-Choose Save offline or start a ride to store the route and its title in app-private storage. Reopening checks the checksum and decodes geometry and instructions again. Saved directions and the route trace remain available without a connection. A basemap, new calculations and an offline voice pack are separate capabilities. No basemap is included in this build.
+```sh
+bash tools/make_map.sh /path/to/new-zealand.osm.pbf
+gradle :app:testDebugUnitTest :app:assembleDebug
+```
 
-A progress checkpoint is written every 20 seconds during active guidance. Open Saved routes & recovery and choose the interrupted ride. Resumption requires a fresh nearby GPS fix. Ending the ride clears its checkpoint. Deleting a saved route removes its local data. Export GPX track writes coordinates and the route name to a document you choose. Copies you export remain after deletion in MotoNZ.
+The map generator needs several GB of memory and network access for Mapzen terrain tiles. Check the terrain log for missing tiles. The archive and digest are generated assets excluded from Git. Generate them before packaging. Gradle uses JDK 17, Gradle 8.11.1 and Android SDK 35. The build output is app/build/outputs/apk/debug/app-debug.apk. Keep signing material outside Git.
 
-## Remaining work
+Unit tests cover routing, GPS quality, recovery, GPX, station matching, weather and event filtering, archive installation and motorcycle geometry. Before use on the road, verify permission denial and recovery, screen-off GPS, speech, power consumption, offline restart, deviation and tunnel recovery on a physical device. Test while stationary with simulated location input first.
 
-No offline map packs, 3D terrain, automatic station selection, or speed-limit data yet. Network calls, GPS, audio and power use still require device verification.
+## Credits
 
-## Regression checks
-
-The Thames to Coromandel route is a JVM test fixture only. Tests cover geometry, cue changes, off-route checks, fix quality and request settings. Persistence tests cover recovery after reopening, corruption, deletion, isolation between saved routes and GPX export. Guidance tests simulate delayed network replies, rejoining, stale fixes, speech timing and reroute limits.
-
-### Android device checks
-
-- Begin a ride with notifications enabled. Lock the screen and verify voice prompts with an injected GPS track. Reopen from the notification and confirm progress. End the ride and confirm GPS stops.
-- Repeat with notifications denied. End the ride in the app.
-- Test a tunnel, a parallel road and a detour with network loss. Verify no automatic location requests go to the routing server when rerouting is off.
-- Check permission denial and restoration, GPS loss, destination lookup, failed requests, screen rotation, backgrounding and voice availability before evaluating ride behaviour.
-
-Route and fixture data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL. Routing by Valhalla.
+Map data and fixture © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via Geofabrik, available under ODbL 1.0. The derived map database is distributed as assets/nz.zip inside the APK, including attribution and data date. Terrain from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) includes NASA JPL and NOAA data. See [terrain credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Online routing by Valhalla. Weather by [Open-Meteo](https://open-meteo.com/) under CC BY 4.0. Highway information by NZTA.

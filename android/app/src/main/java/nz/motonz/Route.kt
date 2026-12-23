@@ -13,7 +13,8 @@ data class Geo(val lat: Double, val lon: Double) {
     }
 }
 
-class Route(val source: String, val origin: Geo, val end: Geo, val points: List<Point>, val metres: DoubleArray, val cues: List<Cue>) {
+class Route(val source: String, val origin: Geo, val end: Geo, val points: List<Point>, val metres: DoubleArray, val cues: List<Cue>,
+    val stages: List<Stage> = emptyList(), val limits: List<Limit> = emptyList(), val track:Boolean=false) {
     val length = metres.last()
     fun next(distance: Double): Cue = cues.firstOrNull { distance <= it.at } ?: cues.last()
 
@@ -56,9 +57,12 @@ class Route(val source: String, val origin: Geo, val end: Geo, val points: List<
 
     companion object {
         fun parse(json: String): Route {
-            val trip = JSONObject(json).getJSONObject("trip")
-            require(trip.getInt("status") == 0 && trip.getJSONArray("legs").length() == 1)
-            val leg = trip.getJSONArray("legs").getJSONObject(0)
+            val root = JSONObject(json)
+            val trip = root.getJSONObject("trip")
+            require(trip.getInt("status") == 0)
+            return joinLegs(json,trip.getJSONArray("legs"),root.optJSONArray("stops"),trip.optBoolean("track"))
+        }
+        fun parseLeg(json:String,leg:JSONObject): Route {
             val shape = leg.getString("shape")
             var cursor = 0
             fun delta(): Int {

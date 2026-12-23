@@ -6,3 +6,7 @@ local.properties
 *.keystore
 *.jks
 *.iml
+
+# Recreate these signed assets with tools/make_map.sh
+/app/src/main/assets/nz.zip
+/app/src/main/assets/nz.sha256

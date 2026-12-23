@@ -14,9 +14,43 @@ class RideView(context: Context, private val route: Route) : View(context) {
     private val density = resources.displayMetrics.density
     private val lime = Color.rgb(184,252,85)
     var position: Double? = null
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; redraw() }
     var overview = true
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; redraw() }
+    var mode=1
+        set(value) { field=value; frame=null; redraw() }
+    private val scene=Scene(route,density)
+    private var frame:Bitmap?=null
+    private var serial=0
+    private var busy=false
+    private var drawnAt=-100.0
+    companion object { private val thread=java.util.concurrent.Executors.newSingleThreadExecutor() }
+    override fun onSizeChanged(w:Int,h:Int,ow:Int,oh:Int){ frame=null;redraw() }
+    override fun onVisibilityChanged(changedView:View,visibility:Int) {
+        super.onVisibilityChanged(changedView,visibility)
+        if(isAttachedToWindow)redraw()
+    }
+    override fun onAttachedToWindow(){ super.onAttachedToWindow();redraw() }
+    override fun onDetachedFromWindow(){serial++;frame=null;super.onDetachedFromWindow()}
+    private fun redraw(){
+        invalidate()
+        val d=position
+        if(d==null || overview || !isShown || width==0 || height==0){serial++;frame=null;return}
+        if(frame!=null && abs(d-drawnAt)<3)return
+        serial++
+        if(busy)return
+        val ticket=serial
+        busy=true
+        val w=width;val h=height;val m=mode
+        thread.execute {
+            val result=runCatching { scene.render(w,h,d,m) }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                busy=false
+                if(ticket==serial && isAttachedToWindow){frame=result;drawnAt=d;invalidate()}
+                else if(isAttachedToWindow)redraw()
+            }
+        }
+    }
     private val west = route.points.minOf { it.x }
     private val east = route.points.maxOf { it.x }
     private val north = route.points.minOf { it.y }
@@ -24,6 +58,7 @@ class RideView(context: Context, private val route: Route) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.rgb(16,31,38))
+        if(!overview)frame?.let {canvas.drawBitmap(it,0f,0f,pen);return}
         val d = position ?: 0.0
         val rider = route.point(d)
         val centre = if (overview) Point((west+east)/2, (north+south)/2) else rider
@@ -58,6 +93,11 @@ class RideView(context: Context, private val route: Route) : View(context) {
             canvas.drawCircle(x(rider),y(rider),10*density,pen)
             pen.color = Color.rgb(10,18,24)
             canvas.drawCircle(x(rider),y(rider),6*density,pen)
+        }
+        if(overview)for(s in route.stages.dropLast(1)){
+            val p=route.point(s.end)
+            pen.color=if(s.stop.grade==0)Color.WHITE else Color.rgb(254,180,67)
+            canvas.drawCircle(x(p),y(p),5*density,pen)
         }
         pen.color = Color.LTGRAY
         pen.textSize = density*12

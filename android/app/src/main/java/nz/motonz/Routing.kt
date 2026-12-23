@@ -6,24 +6,25 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.hypot
 
-data class Options(val bends: Boolean, val avoidHighways: Boolean, val sealed: Boolean)
+data class Options(val bends: Boolean, val avoidHighways: Boolean, val sealed: Boolean, val style: Style = if (bends) Style.TWISTY else Style.DIRECT, val offline: Boolean=false)
 
 object Routing {
-    fun request(start: Geo, end: Geo, options: Options): JSONObject {
+    fun request(start: Geo, end: Geo, options: Options, via:List<Stop> = emptyList()): JSONObject {
         fun Geo.json() = JSONObject().put("lat", lat).put("lon", lon)
         val preferences = JSONObject()
-            .put("use_curvature", if (options.bends) 0.95 else 0.5)
-            .put("use_highways", if (options.avoidHighways) 0.0 else 0.5)
+            .put("use_curvature", listOf(0.0,0.55,0.95,1.0)[options.style.ordinal])
+            .put("use_highways", if (options.avoidHighways || options.style in listOf(Style.SCENIC,Style.TECHNICAL)) 0.0 else 0.5)
             .put("exclude_unpaved", options.sealed)
             .put("use_trails", 0.0)
         return JSONObject()
-            .put("locations", JSONArray().put(start.json()).put(end.json()))
+            .put("locations", JSONArray().put(start.json()).apply { via.forEach { put(it.geo.json()) } }.put(end.json()))
             .put("costing", "motorcycle")
             .put("costing_options", JSONObject().put("motorcycle", preferences))
             .put("units", "kilometers").put("shape_format", "polyline6")
     }
 
-    fun fetch(start: Geo, end: Geo, options: Options): Route {
+    fun fetch(start: Geo, end: Geo, options: Options, via:List<Stop> = emptyList()): Route {
+        require(!options.offline && via.size<=30)
         val http = URL("https://valhalla1.openstreetmap.de/route").openConnection() as HttpURLConnection
         try {
             http.connectTimeout = 8500
@@ -34,9 +35,9 @@ object Routing {
             http.setRequestProperty("Content-Type", "application/json")
             http.setRequestProperty("X-Client-Id", "github.com/demyari/motonz")
             http.setRequestProperty("User-Agent", "MotoNZ/0.1 (https://github.com/demyari/motonz)")
-            http.outputStream.use { it.write(request(start,end,options).toString().toByteArray()) }
+            http.outputStream.use { it.write(request(start,end,options,via).toString().toByteArray()) }
             check(http.responseCode == 200)
-            val route = Route.parse(http.inputStream.bufferedReader().use { it.readText() })
+            val route = taggedTrip(JSONObject(http.inputStream.use { it.boundedText(8_000_000) }).getJSONObject("trip"),via)
             check(start.relativeTo(route.origin).let { hypot(it.x,it.y) } < 35)
             check(end.relativeTo(route.end).let { hypot(it.x,it.y) } < 250)
             return route
