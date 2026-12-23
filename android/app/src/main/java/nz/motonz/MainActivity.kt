@@ -46,7 +46,7 @@ class MainActivity : Activity(), LocationListener {
     var options = Options(false,false,true)
     private var generation = 0
     private var active = false
-    private val expire = Runnable { loseFix("Waiting for a fresh GPS fix") }
+    private val expire = Runnable { loseFix("Finding GPS…") }
 
     private fun dp(size: Int) = (size * resources.displayMetrics.density).roundToInt()
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -109,51 +109,121 @@ class MainActivity : Activity(), LocationListener {
     }
     fun here()=fix?.takeIf{it.fresh()}?.geo()
 
-    fun enableGps() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION),1)
+    private val fine = Manifest.permission.ACCESS_FINE_LOCATION
+    private val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
+    private val provider = LocationManager.GPS_PROVIDER
+    private var requesting = false
+    private fun granted(name: String) = checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestPosition() {
+        if (requesting) return
+        requesting = true
+        prefs.edit().putBoolean("locationAsked",true).apply()
+        requestPermissions(arrayOf(fine,coarse),1)
+    }
+
+    private fun permissionsHelp() {
+        val retry = shouldShowRequestPermissionRationale(fine)
+        AlertDialog.Builder(this)
+            .setTitle("Allow precise location")
+            .setMessage(if (retry)
+                "Choose Precise and While using the app to centre the map and start rides. You can still search and plan without GPS."
+                else "Open Permissions → Location, allow access while using the app and turn on precise location. You can still search and plan without GPS.")
+            .setNegativeButton("Later",null)
+            .setPositiveButton(if (retry) "Try again" else "App settings") { _,_ ->
+                if (retry) requestPosition() else openSettings(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package",packageName,null)))
+            }.show()
+    }
+    private fun openSettings(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure { message("Open Location in your phone settings.") }
+    }
+
+    fun enableGps() = syncGps(interactive=true)
+
+    // Ask once on entry. After a refusal, retry only from a user action.
+    private fun syncGps(interactive: Boolean = false, firstLaunch: Boolean = false) {
+        if (!active || currentRide != null || requesting) return
+        if (!granted(fine)) {
+            stopGps()
+            explore.gpsState(if(granted(coarse)) "Precise GPS off" else "Enable GPS")
+            if (!prefs.getBoolean("locationAsked",false) && !granted(coarse) && (firstLaunch || interactive)) {
+                requestPosition()
+            } else if (interactive) permissionsHelp()
             return
         }
         try {
-            if (!gps.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                message("Turn on device location and try again.")
+            if (!gps.isProviderEnabled(provider)) {
+                stopGps()
+                explore.gpsState("Location off")
+                if (interactive) openSettings(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                 return
             }
-            gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
-            val trackingBefore=tracking
-            tracking = true
-            if(fix==null && !trackingBefore)message("Waiting for GPS…")
-        } catch (_: RuntimeException) { message("GPS unavailable. Check location settings.") }
+            if (!tracking) {
+                gps.requestLocationUpdates(provider,1000L,0f,this)
+                tracking = true
+                gps.getLastKnownLocation(provider)?.takeIf { it.fresh() }?.let(::onLocationChanged)
+            }
+            if (here()==null) {
+                loseFix("Finding GPS…")
+                if (interactive) message("Waiting for precise GPS. Try outside with a clear view of the sky.")
+            }
+        } catch (_: RuntimeException) {
+            stopGps()
+            explore.gpsState("Retry GPS")
+            if (interactive) message("GPS unavailable. Check location settings.")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncGps(firstLaunch=true)
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code,names,results)
-        if (code == 2) {
-            if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) message("Notifications off. End the ride inside MotoNZ.")
-            return
+        when (code) {
+            1 -> {
+                requesting=false
+                syncGps()
+                if (!granted(fine)) message("Tap the GPS button to enable precise location.")
+            }
+            2 -> if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED)
+                message("Notifications off. End the ride inside MotoNZ.")
         }
-        if (code == 1 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) enableGps()
-        else message("Precise location is needed to start live guidance.")
     }
 
     private fun Location.geo() = Geo(latitude,longitude)
     private fun Location.fresh() = hasAccuracy() && reliable(SystemClock.elapsedRealtime()-elapsedRealtimeNanos/1000000,accuracy)
-    private fun loseFix(message: String) {
-        if(fix==null)return
-        fix = null
-        explore.gps(null)
+    private fun loseFix(status: String) {
+        handler.removeCallbacks(expire)
+        if (fix != null) {
+            fix = null
+            explore.gps(null)
+        }
+        explore.gpsState(status)
     }
-    override fun onProviderDisabled(provider: String) = loseFix("GPS disabled")
-    override fun onProviderEnabled(provider: String) {}
+    private fun stopGps() {
+        if (tracking) runCatching { gps.removeUpdates(this) }
+        tracking = false
+        loseFix("GPS paused")
+    }
+    override fun onProviderDisabled(provider: String) {
+        if (tracking && this.provider==provider) loseFix("Location off")
+    }
+    override fun onProviderEnabled(provider: String) {
+        if (tracking && this.provider==provider) syncGps()
+    }
     @Deprecated("Legacy GPS provider")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     override fun onLocationChanged(location: Location) {
-        if (!active || !tracking || currentRide != null) return
-        if (!location.fresh()) return loseFix("Waiting for accurate GPS")
+        if (!active || !tracking || currentRide != null || location.provider!=provider) return
         if (location.elapsedRealtimeNanos <= (fix?.elapsedRealtimeNanos ?: 0)) return
+        if (!location.fresh()) return loseFix("Weak GPS")
         fix = location
         handler.removeCallbacks(expire)
         handler.postDelayed(expire,6001-(SystemClock.elapsedRealtime()-location.elapsedRealtimeNanos/1000000).coerceIn(0L,6000L))
+        explore.gpsState("GPS ±${ceil(location.accuracy.toDouble()).toInt()} m",true)
         explore.gps(location.geo())
     }
 
@@ -456,9 +526,9 @@ class MainActivity : Activity(), LocationListener {
             })
         }
         fun begin(offset: Double?) {
-            if (!tracking) {
+            if (here()==null || !granted(fine)) {
                 enableGps()
-                return message("Wait for GPS, then tap Start again.")
+                return
             }
             fun position(): Double? {
                 val here = fix?.takeIf { it.fresh() } ?: return null
@@ -525,10 +595,7 @@ class MainActivity : Activity(), LocationListener {
         else "${max(0,m.roundToInt())} m"
 
     private fun showRide(ride: Ride) {
-        if (tracking) gps.removeUpdates(this)
-        tracking = false
-        fix = null
-        handler.removeCallbacks(expire)
+        stopGps()
         val route = ride.route
         currentRide = ride
         window.decorView.systemUiVisibility=0
@@ -574,7 +641,7 @@ class MainActivity : Activity(), LocationListener {
     }
     private fun display(state: Guidance?) {
         if (state == null) {
-            if (currentRide != null) plan()
+            if (currentRide != null) { plan(); syncGps() }
             return
         }
         if (currentRide?.id != state.ride.id) showRide(state.ride)
@@ -613,16 +680,13 @@ class MainActivity : Activity(), LocationListener {
         RideSession.observer = ::display
         RideSession.publish()
         if(currentRide==null && Maps.atlas==null && !packFailed)openPack()
-        if (tracking && currentRide == null) enableGps()
     }
     override fun onStop() {
         active = false
         if (RideSession.observer == ::display) RideSession.observer = null
         generation++
         explore.busy(false)
-        handler.removeCallbacks(expire)
-        if (tracking) gps.removeUpdates(this)
-        loseFix("GPS paused")
+        stopGps()
         super.onStop()
     }
     override fun onDestroy() {

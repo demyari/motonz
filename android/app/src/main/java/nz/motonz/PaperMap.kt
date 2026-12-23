@@ -241,15 +241,15 @@ class PaperMap(context:Context):View(context) {
     var changed:()->Unit={}
     companion object {private val worker=Executors.newSingleThreadExecutor()}
     private fun camera()=Camera(centre,scale,width,height,d,topSpace)
-    fun show(r:Route?,g:Geo?=null){
-        route=r;focus=g;fit=true
+    fun show(r:Route?,g:Geo?=null,keepCamera:Boolean=false){
+        route=r;focus=g;fit=!keepCamera
         reframe()
     }
     fun reference():Geo=camera().geo(width/2f,(height+topSpace)/2f)
     fun located(g:Geo?,move:Boolean=false){
         if(!move && gps?.let { old->g?.distance(old)?.let{it<8} }==true)return
         gps=g
-        if(move && g!=null){centre=g;scale=.08*d;fit=false}
+        if(move && g!=null){scale=.08*d;centre=Point(0.0,-topSpace/2/scale).geo(g);fit=false}
         refresh()
     }
     fun reframe(){

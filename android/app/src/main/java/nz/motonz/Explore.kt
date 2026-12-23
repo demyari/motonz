@@ -33,7 +33,11 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
     private var origin:Place?=null
     private val stops=mutableListOf<Place>()
     private var firstFix=false
-    private var locate=false
+    private var locate=true
+    private var keepCamera=false
+    private val gpsLabel=type("Enable GPS",13,ink,true)
+    private var pickGps:((Geo)->Unit)?=null
+    private var gpsHint:TextView?=null
     private var ride:Ride?=null
     private var current=0
     private var showingPlace:Place?=null
@@ -95,10 +99,19 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             put(dot("minus","Zoom out"){map.zoom(1/1.75)},43,43)
         }
         stage.layer(ctrl,Gravity.RIGHT or Gravity.BOTTOM,43,-2,12,76)
-        stage.layer(dot("gps","Centre on my GPS position") {}.apply {
-            elevation=u(4).toFloat()
-        },Gravity.RIGHT or Gravity.BOTTOM,44,44,12,22)
-        stage.getChildAt(stage.childCount-1).setOnClickListener{locate=true;val g=host.here();if(g==null)host.enableGps()else gps(g)}
+        map.changed={locate=false;keepCamera=true}
+        val position=row().apply {
+            elevation=u(4).toFloat();background=surface(paper,24);pad(13,0)
+            contentDescription="Centre on my GPS position"
+            put(symbol("gps",ink,20),22,22)
+            put(gpsLabel,-2,-2,left=7)
+            tap {
+                locate=true
+                val g=host.here()
+                if(g==null)host.enableGps() else gps(g)
+            }
+        }
+        stage.layer(position,Gravity.RIGHT or Gravity.BOTTOM,-2,46,12,22)
         stage.layer(type("© OpenStreetMap contributors",10,ink).apply{background=surface(0xcaffffff.toInt(),6);pad(5,3)},Gravity.LEFT or Gravity.BOTTOM,-2,-2,9,8)
         (progress.parent as? ViewGroup)?.removeView(progress)
         stage.layer(progress,Gravity.BOTTOM,-1,4)
@@ -141,7 +154,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
         mapState.setTextColor(0xff256349.toInt())
         mapState.background=surface(0xffd9efe3.toInt(),16)
         mapState.pad(10,6)
-        if(showingPlace!=null)spot(showingPlace!!) else featured(current)
+        if(showingPlace!=null)spot(showingPlace!!) else featured(current,true)
         activeSearch?.invoke()
     }
     fun failed(){
@@ -151,11 +164,23 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
         panel.put(cta("Retry"){host.openPack()},top=12)
     }
     fun busy(value:Boolean){progress.visibility=if(value)View.VISIBLE else View.GONE}
-    fun gps(g:Geo?){
-        map.located(g,locate && g!=null)
-        if(g!=null){if(!firstFix)activeSearch?.invoke();firstFix=true;locate=false}
+    fun gpsState(status:String,ready:Boolean=false){
+        gpsLabel.text=status
+        gpsLabel.setTextColor(if(ready)0xff256349.toInt() else ink)
+        gpsHint?.text=status
     }
-    private fun featured(n:Int){
+    fun gps(g:Geo?){
+        if(locate && g!=null)keepCamera=true
+        map.located(g,locate && g!=null)
+        if(g==null){firstFix=false;return}
+        locate=false
+        val pick=pickGps
+        pickGps=null
+        if(pick!=null)pick(g) else if(!firstFix)activeSearch?.invoke()
+        firstFix=true
+    }
+    private fun featured(n:Int,initial:Boolean=false){
+        if(!initial){locate=false;keepCamera=false}
         val m=Maps.atlas ?: return
         showingPlace=null
         current=(n+rides.size)%rides.size
@@ -185,7 +210,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 if(showingPlace!=null || current!=index || host.isDestroyed)return@post
                 if(result==null){stats.put(type("Route unavailable",14,steel));return@post}
                 val r=Ride(title,result,options=Options(true,true,true,Style.TWISTY,true))
-                ride=r;map.show(result)
+                ride=r;map.show(result,keepCamera=keepCamera)
                 fun metric(icon:String,value:String){
                     stats.put(symbol(icon,steel,16),17,18,left=if(stats.childCount==0)0 else 13)
                     stats.put(type(value,13,ink,true),-2,-2,left=4)
@@ -199,7 +224,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
         }
     }
     private fun spot(p:Place){
-        showingPlace=p;map.show(null,p.geo)
+        locate=false;keepCamera=false;showingPlace=p;map.show(null,p.geo)
         panel.removeAllViews()
         (panel.parent as? ScrollView)?.scrollTo(0,0)
         val top=row();top.put(small("SELECTED PLACE",fire),0,-2,1f)
@@ -253,12 +278,12 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
         put(ScrollView(host).apply {addView(items);isVerticalScrollBarEnabled=false},-1,0,1f)
         return items
     }
-    private fun entry(icon:String,title:String,subtitle:String="",end:String="forward",fn:()->Unit)=row().apply{
+    private fun entry(icon:String,title:String,subtitle:String="",end:String="forward",status:TextView?=null,fn:()->Unit)=row().apply{
         minimumHeight=u(68)
         put(symbol(icon,ink,19).apply{background=surface(fog,15)},40,40)
         val copy=stack().apply{
             put(type(title,16,ink,true).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END})
-            if(subtitle.isNotEmpty())put(type(subtitle,13,steel).clipText(),top=4)
+            if(status!=null)put(status,top=4) else if(subtitle.isNotEmpty())put(type(subtitle,13,steel).clipText(),top=4)
         }
         put(copy,0,-2,1f,left=12)
         put(symbol(end,steel,17),22,22,left=4)
@@ -316,6 +341,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             fun run(){
                 val q=field.text.toString().trim()
                 val cat=selected
+                if(q.isNotEmpty() || cat!=null){pickGps=null;gpsHint=null}
                 val stamp=++revision
                 job?.cancel(true)
                 filter.removeAllViews()
@@ -327,7 +353,13 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 (list.parent as? ScrollView)?.scrollTo(0,0)
                 if(cat==null && q.length<2){
                     if(q.isNotEmpty()){list.put(type("Type at least two characters.",15,steel),top=12);return}
-                    list.put(entry("gps","Use my location","Precise GPS"){val g=host.here();if(g==null)host.enableGps()else pick(Place("My location","gps","",g))})
+                    val hint=type(gpsLabel.text.toString(),13,steel)
+                    gpsHint=hint
+                    list.put(entry("gps","Use my location",status=hint){
+                        fun useFix(g:Geo){if(dlg.isShowing)pick(Place("My location","gps","",g))}
+                        val g=host.here()
+                        if(g!=null)useFix(g) else {pickGps=::useFix;host.enableGps()}
+                    })
                     val saved=list("saved");val last=list("recent")
                     if(saved.isNotEmpty()){group("SAVED PLACES");saved.take(5).forEach{p->list.put(placeRow(p){pick(p)})}}
                     if(last.isNotEmpty()){
@@ -366,7 +398,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 }
             }
             activeSearch=::run
-            dlg.setOnDismissListener{revision++;job?.cancel(true);activeSearch=null}
+            dlg.setOnDismissListener{revision++;job?.cancel(true);activeSearch=null;pickGps=null;gpsHint=null}
             field.addTextChangedListener(object:TextWatcher{
                 override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
                 override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
@@ -396,7 +428,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 val o=options().let{if(loop!=null)it.copy(offline=true)else it}
                 val a=origin ?: host.here()?.let{Place("My location","gps","",it)}
                 if(a==null){
-                    host.enableGps();error.text="Waiting for GPS. You can also choose a starting place above.";return
+                    host.enableGps();error.text="Use precise GPS or choose a starting place above, then try again.";return
                 }
                 val end=target
                 if(loop==null && end==null){error.text="Choose a destination first.";return}
