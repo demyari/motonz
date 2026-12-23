@@ -13,10 +13,12 @@ import kotlin.math.*
 
 private class GraphicsSession(val surface:SurfaceTexture) {
     private val display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
+    private var started=false
     private var context=EGL_NO_CONTEXT
     private var window=EGL_NO_SURFACE
     fun start() {
         check(display!=EGL_NO_DISPLAY && eglInitialize(display,null,0,null,0))
+        started=true
         val configs=arrayOfNulls<android.opengl.EGLConfig>(1)
         val found=IntArray(1)
         fun choose(depth:Int)=eglChooseConfig(display,intArrayOf(EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
@@ -32,6 +34,7 @@ private class GraphicsSession(val surface:SurfaceTexture) {
     }
     fun show()=check(eglSwapBuffers(display,window))
     fun release() {
+        if(!started)return
         eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
         if(window!=EGL_NO_SURFACE)eglDestroySurface(display,window)
         if(context!=EGL_NO_CONTEXT)eglDestroyContext(display,context)
@@ -39,7 +42,7 @@ private class GraphicsSession(val surface:SurfaceTexture) {
     }
 }
 
-private class FrameStats {
+private class FrameStats(val adapt:(Double)->Unit) {
     private var previous=0L
     private var first=0L
     private val intervals=LongArray(480)
@@ -62,6 +65,7 @@ private class FrameStats {
         if(count==intervals.size || now-first>=3000000000L) {
             val times=intervals.copyOf(count).sortedArray()
             val fps=count*1e9/(now-first)
+            if(changes>5)adapt(fps)
             Log.i("MotoFrame","sim=$sim fps10=${(fps*10).roundToInt()} frames=$count moved=$changes medianUs=${times[count/2]} p95Us=${times[(count-1)*95/100]} bankDeg=${Math.toDegrees(bank).roundToInt()} steerDeg=${Math.toDegrees(steering).roundToInt()}")
             first=now;count=0;changes=0;bank=.0;steering=.0
         }
@@ -69,14 +73,14 @@ private class FrameStats {
 }
 
 // Owns all GPU resources on one thread. At most one outstanding frame.
-private class RenderLoop(val route:Route,surface:SurfaceTexture,val report:(Layer)->Unit,val fail:()->Unit) {
+private class RenderLoop(val route:Route,surface:SurfaceTexture,val report:(Layer)->Unit,val adjust:(Double)->Unit,val fail:()->Unit) {
     private val thread=HandlerThread("MotoNZ GL").apply{start()}
     private val queue=Handler(thread.looper)
     private val session=GraphicsSession(surface)
     private val pending=AtomicBoolean(false)
     @Volatile private var stopped=false
     private var gl:RoadGL?=null
-    private val stats=FrameStats()
+    private val stats=FrameStats(adjust)
     private var checked=false
     fun frame(s:Shot,w:Int,h:Int) {
         if(stopped || !pending.compareAndSet(false,true))return
@@ -121,12 +125,20 @@ private class Legend(ctx:Context):View(ctx) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val sc=resources.displayMetrics.density
     var layer:Layer?=null
+    var readout=""
     private val path=Path()
     override fun onDraw(c:Canvas) {
         val frame=layer ?: return
         p.typeface=Typeface.DEFAULT_BOLD
         p.textAlign=Paint.Align.CENTER
         p.textSize=11f*sc
+        if(readout.isNotEmpty()){
+            val right=22*sc+p.measureText(readout)
+            p.color=0xdf10232f.toInt()
+            c.drawRoundRect(9*sc,11*sc,right,34*sc,8*sc,8*sc,p)
+            p.color=0xffd1f7f1.toInt()
+            c.drawText(readout,(9*sc+right)/2,26*sc,p)
+        }
         for(tag in frame.names) {
             val x=tag.x*width;val y=tag.y*height
             val half=p.measureText(tag.text)/2+6*sc
@@ -165,6 +177,28 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
     private var last2d=0L
     private var shot=Shot(.0,null,false,.0,1,false,.0,1.0,0,0)
     private var paused=true
+    private var quality=1.0
+    private fun adjustQuality(fps:Double){
+        val scale=when {
+            fps<19->max(.44,quality*.62)
+            fps<34->max(.54,quality*.81).coerceAtMost(quality)
+            fps>56->min(1.0,quality+.08)
+            else->quality
+        }
+        if(abs(scale-quality)<.025)return
+        quality=scale
+        requestLayout()
+    }
+    // Scale only the GL layer. All text and navigation controls remain native resolution.
+    override fun onMeasure(w:Int,h:Int) {
+        super.onMeasure(w,h)
+        val x=(measuredWidth*quality).roundToInt().coerceAtLeast(1)
+        val y=(measuredHeight*quality).roundToInt().coerceAtLeast(1)
+        surface.measure(MeasureSpec.makeMeasureSpec(x,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(y,MeasureSpec.EXACTLY))
+        surface.pivotX=0f;surface.pivotY=0f
+        surface.scaleX=measuredWidth.toFloat()/x
+        surface.scaleY=measuredHeight.toFloat()/y
+    }
     private var ready=false
     private var attached=false
     var mode=1
@@ -182,7 +216,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
         addView(surface,-1,-1)
         addView(legend,-1,-1)
         surface.surfaceTextureListener=this
-        surface.alpha=0f
+        surface.alpha=.001f
         legend.visibility=GONE
     }
     fun live(d:Double?,kph:Int?) {
@@ -208,7 +242,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
             flat.position=if(paused)null else shot.d
             last2d=SystemClock.uptimeMillis()
         }
-        surface.alpha=if(useGL && ready)1f else 0f
+        surface.alpha=if(useGL && ready)1f else .001f
         legend.visibility=if(useGL && ready)VISIBLE else GONE
         if(useGL)wake()
     }
@@ -217,7 +251,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
             if(!attached || !isShown || windowVisibility!=VISIBLE || paused || failed || mode==0 || loop==null){
                 active=false;return
             }
-            if(width>0 && height>0)loop?.frame(shot,width,height)
+            if(surface.width>0 && surface.height>0)loop?.frame(shot,surface.width,surface.height)
             if(playing || SystemClock.uptimeMillis()<until)Choreographer.getInstance().postFrameCallback(this)
             else active=false
         }
@@ -247,17 +281,34 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
                 legend.layer=layer;legend.invalidate()
                 if(!ready){ready=true;sync()}
             }
-        }},{post {
+        }},{fps->post {if(surface.surfaceTexture===st && attached)adjustQuality(fps)}},{post {
             if(surface.surfaceTexture===st){failed=true;sync()
                 android.widget.Toast.makeText(context,"3D unavailable · Using 2D map",android.widget.Toast.LENGTH_SHORT).show()}
         }})
         sync()
     }
     override fun onSurfaceTextureSizeChanged(st:SurfaceTexture,w:Int,h:Int){wake()}
-    override fun onSurfaceTextureUpdated(st:SurfaceTexture){}
+    // Count buffers actually consumed by the TextureView, not UI callbacks.
+    private var epoch=0L
+    private var consumed=0
+    override fun onSurfaceTextureUpdated(st:SurfaceTexture){
+        if(!shot.simulation || mode==0)return
+        val t=SystemClock.uptimeMillis()
+        if(!playing || epoch==0L || t-epoch>2500) {
+            epoch=t;consumed=0
+            legend.readout=if(playing)"" else "Drag to orbit   ·   Pinch to zoom"
+        } else {
+            consumed++
+            if(t-epoch>=1000) {
+                val fps=(1000.0*consumed/(t-epoch)).roundToInt()
+                legend.readout="$fps FPS"
+                epoch=t;consumed=0
+            }
+        }
+    }
     override fun onSurfaceTextureDestroyed(st:SurfaceTexture):Boolean{
         val old=loop ?: return true
-        loop=null;ready=false;surface.alpha=0f
+        loop=null;ready=false;surface.alpha=.001f
         old.stop()
         return false
     }

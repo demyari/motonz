@@ -3,12 +3,38 @@ package nz.motonz
 import kotlin.math.*
 import java.nio.*
 
+data class Sector(val first:Int,val n:Int,val x:Double,val y:Double,val radius:Double)
 class Geometry(size:Int=12288) {
     private var values=FloatArray(size)
     var count=0
         private set
     fun buffer():FloatBuffer=ByteBuffer.allocateDirect(count*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply{
         put(values,0,count);flip()
+    }
+    // Group triangles once per landscape. Camera motion only changes which
+    // contiguous ranges are submitted, never the actual buffers.
+    fun spatial(sectors:MutableList<Sector>):FloatBuffer {
+        val chunks=linkedMapOf<Int,MutableList<Int>>()
+        for(i in 0 until count step 30){
+            val key=floor(values[i]/72.0).toInt()*4096+floor(values[i+1]/72.0).toInt()
+            chunks.getOrPut(key){arrayListOf()}.add(i)
+        }
+        val result=ByteBuffer.allocateDirect(count*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        for(indices in chunks.values) {
+            val first=result.position()/10
+            var x1=Float.MAX_VALUE;var x2=-Float.MAX_VALUE
+            var y1=Float.MAX_VALUE;var y2=-Float.MAX_VALUE
+            for(i in indices){
+                result.put(values,i,30)
+                for(j in i..i+20 step 10){
+                    x1=min(x1,values[j]);x2=max(x2,values[j])
+                    y1=min(y1,values[j+1]);y2=max(y2,values[j+1])
+                }
+            }
+            sectors.add(Sector(first,indices.size*3,(x1+x2)*.5,(y1+y2)*.5,hypot((x2-x1)*.5,(y2-y1)*.5)))
+        }
+        result.flip()
+        return result
     }
     private fun vertex(p:Vec,n:Vec,c:Int,k:Double){
         if(count+10>values.size)values=values.copyOf(values.size*2)
@@ -58,6 +84,7 @@ class Landscape(val route:Route,val at:Double,val atlas:Atlas?) {
     private val roads=Geometry(120000)
     private val city=Geometry(190000)
     private val line=Geometry(34000)
+    val sectors=List(4){arrayListOf<Sector>()}
     val batches:List<FloatBuffer>
     init {
         val axis=(-23..23).map { i->
@@ -105,9 +132,9 @@ class Landscape(val route:Route,val at:Double,val atlas:Atlas?) {
             d+=if(abs(at-d)<220)2.0 else 5.0
         }
         path.add(relief.at(route.geo(end)))
-        strip(line,path,2.46,.12,0x162732)
-        strip(line,path,2.10,.145,0xff9b58)
-        strip(line,path,1.86,.17,0xf94b19)
+        strip(line,path,1.92,.12,0x162732)
+        strip(line,path,1.60,.145,0xffac69)
+        strip(line,path,1.41,.17,0xef531d)
         d=ceil(start/22)*22
         while(d<end-3) {
             val p=relief.at(route.geo(d),.216)
@@ -115,12 +142,12 @@ class Landscape(val route:Route,val at:Double,val atlas:Atlas?) {
             val f=Vec(sin(a),cos(a),0.0)
             val r=Vec(cos(a),-sin(a),0.0)
             for(s in listOf(-1.0,1.0)){
-                val w=r*(s*1.08)
+                val w=r*(s*.88)
                 line.quad(p+w-f*.62,p+f*.38,p+f*1.17,p+w+f*.17,0xfff4ce,1.0)
             }
             d+=22
         }
-        batches=listOf(land,roads,city,line).map { it.buffer() }
+        batches=listOf(land,roads,city,line).mapIndexed { i,g->if(i==1 || i==2)g.spatial(sectors[i]) else g.buffer() }
     }
     private fun road(points:List<Vec>,width:Double) {
         val path=ArrayList<Vec>()

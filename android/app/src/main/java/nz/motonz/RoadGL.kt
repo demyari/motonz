@@ -28,6 +28,7 @@ void main(){
     }
     vec4 world=model*vec4(pos,1.);
     vec3 n=mat3(model)*norm;
+    if(pass>1.5)n=n/max(length(n),.00001);
     vec3 sun=normalize(vec3(-0.58,-0.46,0.8));
     float diffuse=abs(dot(n,sun));
     float light=.64+.46*diffuse;
@@ -36,7 +37,7 @@ void main(){
     if(pass>1.5) {
         vec3 v=normalize(eye-world.xyz);
         float rim=pow(1.0-clamp(abs(dot(n,v)),0.,1.),3.);
-        float spec=pow(abs(dot(n,normalize(v+sun))),18.);
+        float spec=pow(clamp(abs(dot(n,normalize(v+sun))),0.,1.),18.);
         colour=c*(.57+.60*diffuse)+vec3(.10,.17,.21)*rim+.25*spec;
         if(pass>2.5)colour=vec3(1.,.035,.018)+brake*vec3(.0,.41,.18);
         mist=0.;
@@ -61,7 +62,7 @@ void main(){
     if(pass<.5){
         float h=max(0.,height-horizon);
         vec3 sky=mix(haze,vec3(.095,.285,.45),smoothstep(0.,.53,h));
-        sky+=vec3(.28,.084,.005)*exp(-abs(h-.05)*12.);
+        sky+=vec3(.28,.084,.005)*(1.-smoothstep(.0,.14,abs(h-.05)));
         gl_FragColor=vec4(sky,1.);
     }else{
         gl_FragColor=vec4(mix(colour,haze,mist),1.);
@@ -77,13 +78,26 @@ private class Batch(data:FloatBuffer) {
         glBindBuffer(GL_ARRAY_BUFFER,id[0])
         glBufferData(GL_ARRAY_BUFFER,data.remaining()*4,data,GL_STATIC_DRAW)
     }
-    fun draw(){
+    fun draw(sectors:List<Sector>?=null,eye:Vec?=null,bearing:Double=0.0,halfWidth:Double=1.0){
         if(count==0)return
         glBindBuffer(GL_ARRAY_BUFFER,id[0])
         glVertexAttribPointer(0,3,GL_FLOAT,false,40,0)
         glVertexAttribPointer(1,3,GL_FLOAT,false,40,12)
         glVertexAttribPointer(2,4,GL_FLOAT,false,40,24)
-        glDrawArrays(GL_TRIANGLES,0,count)
+        if(sectors.isNullOrEmpty() || eye==null) {
+            glDrawArrays(GL_TRIANGLES,0,count)
+            return
+        }
+        val sn=sin(bearing);val cs=cos(bearing)
+        val slope=hypot(1.0,halfWidth)
+        for(sector in sectors){
+            val x=sector.x-eye.x;val y=sector.y-eye.y
+            val forward=x*sn+y*cs
+            if(forward < -sector.radius-24 || forward>520+sector.radius)continue
+            val limit=(forward+42)*halfWidth+sector.radius*slope+12
+            if(abs(x*cs-y*sn)>limit)continue
+            glDrawArrays(GL_TRIANGLES,sector.first,sector.n)
+        }
     }
     fun close()=glDeleteBuffers(1,id,0)
 }
@@ -207,7 +221,7 @@ class RoadGL(private val route:Route,private val labels:(Layer)->Unit) {
         val fov=if(aspect<.75f)64.0 else 55.0
         val speed=(m.speed/29).coerceIn(0.0,1.0)
         val back=(11.0+speed*5+skyCam*27)*zoom
-        val above=back*(.71+speed*.12+skyCam*.52)
+        val above=back*(.67+speed*.10+skyCam*.58)
         val eye=p+Vec(-sin(bearing)*back,-cos(bearing)*back,above)
         val pitch=atan2(above,back)-atan(.57*tan(Math.toRadians(fov*.5)))
         val look=eye+Vec(sin(bearing)*cos(pitch),cos(bearing)*cos(pitch),-sin(pitch))*20.0
@@ -222,19 +236,23 @@ class RoadGL(private val route:Route,private val labels:(Layer)->Unit) {
         glUniform3f(uEye,eye.x.toFloat(),eye.y.toFloat(),eye.z.toFloat())
         glUniform1f(uHorizon,(tan(pitch)/tan(Math.toRadians(fov*.5))).toFloat())
         glDisable(GL_DEPTH_TEST)
+        glEnable(GL_SCISSOR_TEST)
+        glScissor(0,h/2,w,h-h/2)
         glUniform1f(uPass,0f);sky.draw()
+        glDisable(GL_SCISSOR_TEST)
         glUniform1f(uPass,1f)
         glEnable(GL_DEPTH_TEST)
         world[0].draw()
-        world[1].draw()
-        world[2].draw()
+        val halfWidth=tan(Math.toRadians(fov*.5))*aspect
+        world[1].draw(l.sectors[1],eye,bearing,halfWidth)
+        world[2].draw(l.sectors[2],eye,bearing,halfWidth)
         // Keep the exact guidance ribbon legible, even behind a tall facade.
         glDisable(GL_DEPTH_TEST)
         world[3].draw()
         Matrix.setIdentityM(bike,0)
         Matrix.translateM(bike,0,p.x.toFloat(),p.y.toFloat(),p.z.toFloat())
         rotate(bike,-m.yaw,0f,0f,1f)
-        val scale=((1.61+speed*.43+skyCam*2.05)*min(1.0,aspect*1.74)).toFloat()
+        val scale=((1.80+speed*.51+skyCam*2.10)*min(1.0,aspect*1.74)).toFloat()
         Matrix.scaleM(bike,0,scale,scale,scale)
         glUniformMatrix4fv(uModel,1,false,bike,0)
         shadow.draw()

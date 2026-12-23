@@ -7,6 +7,8 @@ import xml.etree.ElementTree as XML
 def adb(*args):
     return subprocess.check_output(["adb", "-e", *args], text=True, timeout=25).strip()
 
+buttons={}
+
 def wait_for(label, tap=False, gps=False, timeout=55):
     deadline=time.monotonic()+timeout
     fields=[]
@@ -20,6 +22,19 @@ def wait_for(label, tap=False, gps=False, timeout=55):
             xml=XML.fromstring(adb("exec-out","cat","/sdcard/ride.xml"))
         except (XML.ParseError,subprocess.SubprocessError):
             continue
+        # A cold boot can temporarily stall the emulator launcher.
+        if any("Pixel Launcher isn" in el.get("text","") for el in xml.iter("node")):
+            choice=next((e for e in xml.iter("node") if e.get("text")=="Wait"),None)
+            if choice is not None:
+                x,y,xx,yy=map(int,re.findall(r"\d+",choice.get("bounds")))
+                adb("shell","input","tap",str((x+xx)//2),str((y+yy)//2))
+                continue
+        # Store bounds while the simulation is paused. A continuously changing
+        # display will not always reach UIAutomator's idle condition.
+        for el in xml.iter("node"):
+            if el.get("text") in ("Chase","Play","Close preview"):
+                x,y,xx,yy=map(int,re.findall(r"\d+",el.get("bounds")))
+                buttons[el.get("text")]=[str((x+xx)//2),str((y+yy)//2)]
         fields=[]
         for el in xml.iter("node"):
             values=[el.get(k,"") for k in ("text","content-desc")]
@@ -51,13 +66,18 @@ screenshot("chase")
 time.sleep(5)
 screenshot("bend")
 time.sleep(5)
-wait_for("Chase",tap=True)
+adb("shell","input","tap",*buttons["Chase"])
 time.sleep(2)
 screenshot("aerial")
-wait_for("Pause",tap=True)
+adb("shell","input","tap",*buttons["Play"])
+wait_for("Play")
+adb("shell","input","swipe","480","830","670","830","410")
+time.sleep(2)
+screenshot("orbit")
 wait_for("Close preview",tap=True)
 wait_for("Start ride",tap=True)
 wait_for("NEXT MANOEUVRE",gps=True)
+screenshot("live")
 wait_for("End ride",tap=True,gps=True)
 wait_for("End",tap=True)
 wait_for("View ride")

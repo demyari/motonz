@@ -1,18 +1,26 @@
-# MotoNZ Ride for Android · 0.4.0
+# MotoNZ 3D for Android · 0.5.0
 
 Native Kotlin app for stationary evaluation on Android 8 or newer. The web version in the repository root is independent.
 
-The test build installs as **MotoNZ Ride** (nz.motonz.ride) alongside 0.3.x. The previous signing key was unavailable. Keep the older installation to retain its private data. GPX export and import can transfer a track, without turn instructions or saved profiles.
+The test build installs as **MotoNZ 3D** (nz.motonz.motion) alongside 0.3.x and 0.4.0. The previous signing key was unavailable. Keep the older installation to retain its private data. GPX export and import can transfer a track, without turn instructions or saved profiles.
 
 ## First run
 
 On first launch, choose **Precise** and **While using the app** for live location. The GPS button at the lower right shows permission, device location and signal status. Tap it to centre on your position, retry permission or open settings. Search and manual planning still work if you decline. With permission, MotoNZ listens for GPS while the app is visible. Only an active ride continues tracking in the background. The map and live guidance require fixes within 25 metres and no more than six seconds old.
 
-Allow roughly 200 MB free after installation. The app unpacks the bundled New Zealand roads and terrain into private storage on first launch, verifies the archive and opens the index. No additional download is required. Open **Explore → View ride → Preview** to try Hūnua backroads, or select another featured route using the arrows. The original Pukekohe to Hamilton simulation is in Ride settings. Scrub the route, play it, jump ahead to a turn or switch between the 2D view and five 3D motorcycle markers. Simulation does not start the location service or feed positions into real guidance.
+Allow roughly 200 MB free after installation. The app unpacks the bundled New Zealand roads and terrain into private storage on first launch, verifies the archive and opens the index. No additional download is required. Open **Explore → View ride → Preview** to try Hūnua backroads, or select another featured route using the arrows. The original Pukekohe to Hamilton simulation is in Ride settings. Scrub the route, play it, jump ahead to a turn or switch between the 2D view and five articulated 3D motorcycles. Simulation does not start the location service or feed positions into real guidance.
 
 Tap **Search places or addresses** to find streets, house numbers, towns and mapped businesses offline. Try “296A Dominion Road”, “BP Bombay” or “Hunua”. Shortcuts list nearby fuel, cafés and lookouts. Distances use GPS if available or the map centre. Area labels may be estimated from the nearest mapped settlement. Tap a result to show its pin, bookmark it or choose Directions. Press and hold the map to drop a pin. Regional map detail varies with zoom level. Coverage is limited to mapped features in the NZ extract.
 
 In **Plan**, tap the start row to choose a location without GPS. Select a destination, add any stops and choose **Find route**. A destination may snap to a nearby road. Check the endpoint before riding. For a stationary test, grant precise location, then choose **Start ride**. The ride display opens while the phone acquires a fix. Instructions stay paused until a fresh position matches the route. If the start is elsewhere, **Route to start** uses offline roads to add a connecting leg. Check the extra distance and your fuel. For a resumed ride away from the checkpoint, **Replan remaining stops** calculates a new route to the remaining stops. An imported track has no automatic connector. If you are too far from mapped roads, wait near the start instead. The optional **Search online** action sends the query to Android’s geocoder. Selecting online routing sends the start, destination and any stops to the public Valhalla demo service. Use this only for light testing. Arrange suitable service hosting before distribution.
+
+## Explore the 3D view
+
+Open **Explore → View ride → Preview → Play**. In preview, drag horizontally to orbit, pinch to zoom and tap the scene to reset the camera. Use **Chase** to switch to **Aerial**, **Bike** to try other models, and the speed control to change playback between half speed, normal and double speed. Route curvature and mapped limits shape simulated speed. It does not predict safe cornering speeds.
+
+Live guidance uses the same OpenGL ES renderer with fixed camera controls. Use the middle display button to cycle through chase, aerial and 2D. The 3D renderer interpolates between confirmed position reports. The bike can trail live guidance by roughly one fix interval. It stops advancing without new positions. The numerical instructions, speed, speech and alerts still use the latest matched GPS fix. Lean, head motion and braking are visual estimates based on the route and speed. They are independent of the phone's physical orientation.
+
+The renderer caches local meshes in GPU buffers and prepares nearby scenery on a worker. The NZ map contains roads, many building outlines and low-resolution terrain. Building heights can be approximations. The facades, lighting and route markings are illustrative. OpenGL failures fall back to the 2D display.
 
 ## Planning
 
@@ -28,7 +36,7 @@ In **Plan**, tap the start row to choose a location without GPS. Select a destin
 
 The foreground location service handles GPS and speech while the phone is locked. Use an installed English voice for offline speech. Elevated GPS uncertainty or a significant deviation pauses guidance. Optional rerouting uses the selected routing mode and remaining stops. Online rerouting can transmit location in the background. Recheck fuel after changes. End the ride from the screen or notification.
 
-Auto dim waits for 18 seconds of movement with the next manoeuvre at least 850 metres away. The screen brightens by 650 metres, when slowing to a stop, when guidance pauses or when an advisory appears. Tap the dimmed map to stay lit, or toggle the display control. The panel shows GPS speed, mapped limit when available, the next manoeuvre, remaining distance and estimated arrival. Switch between 2D and 3D during guidance. **Ride display** selects the default marker or 2D mode. The 3D scene uses projected geometry, simplified building heights and coarse relief. Roads and the navigation overlay are drawn above terrain. The map and matcher are experimental. In particular, crossings, divided roads, conditional access, turn restrictions and speed changes may be missing or misinterpreted. Follow posted signs and do not rely on this build for riding.
+Auto dim waits for 18 seconds of movement with the next manoeuvre at least 850 metres away. The screen brightens by 650 metres, when slowing to a stop, when guidance pauses or when an advisory appears. Tap the dimmed map to stay lit, or toggle the display control. The panel shows GPS speed, mapped limit when available, the next manoeuvre, remaining distance and estimated arrival. Switch between 2D and 3D during guidance. **Ride display** selects the default marker or 2D mode. The highlighted path stays visible through obstructions. The map and matcher are experimental. In particular, crossings, divided roads, conditional access, turn restrictions and speed changes may be missing or misinterpreted. Follow posted signs and do not rely on this build for riding.
 
 Rides are stored locally with a recovery point updated about every 20 seconds during valid guidance. Reopening checks the stored route checksum. Resuming needs a fresh nearby fix. Removing a route does not delete exported GPX copies.
 
