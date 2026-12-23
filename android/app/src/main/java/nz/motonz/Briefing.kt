@@ -12,26 +12,27 @@ private fun download(url:String):String {
         c.connectTimeout=7000
         c.readTimeout=13000
         c.instanceFollowRedirects=false
-        c.setRequestProperty("User-Agent","MotoNZ/0.2 (github.com/demyari/motonz)")
+        c.setRequestProperty("User-Agent","MotoNZ/0.4 (github.com/demyari/motonz)")
         require(c.responseCode==200)
         return c.inputStream.use { it.boundedText(4_000_000) }
     } finally { c.disconnect() }
 }
-private fun time(seconds:Long)=Instant.ofEpochSecond(seconds).atZone(ZoneId.of("Pacific/Auckland"))
+fun forecastTime(seconds:Long)=Instant.ofEpochSecond(seconds).atZone(ZoneId.of("Pacific/Auckland"))
     .format(DateTimeFormatter.ofPattern("EEE HH:mm"))
 
-fun forecastRow(hourly:JSONObject,target:Long):String {
-    val times=hourly.getJSONArray("time")
-    val at=(0 until times.length()).minByOrNull { abs(times.getLong(it)-target) } ?: error("No forecast")
-    if(abs(times.getLong(at)-target)>3600) return "Outside forecast"
-    fun value(name:String,suffix:String):String {
-        val number=hourly.getJSONArray(name).optDouble(at,Double.NaN)
-        return if(number.isFinite()) number.roundToInt().toString()+suffix else "—"
+fun forecastRow(hourly:JSONObject,target:Long):String =
+    readOutlook(hourly,target,0.0)?.line() ?: "Outside forecast"
+
+fun Route.outlook(at:Double,now:Long):List<Outlook> {
+    // GPX has no travel times. Show the forecast for the current point only.
+    val timed=eta(length)>0 && !track
+    if(!timed) {
+        val p=geo(at)
+        val lat=(p.lat*100).roundToInt()/100.0
+        val lon=(p.lon*100).roundToInt()/100.0
+        val single=JSONObject(download("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&hourly=temperature_2m,precipitation_probability,wind_gusts_10m&timeformat=unixtime&forecast_days=3"))
+        return listOfNotNull(readOutlook(single.getJSONObject("hourly"),now,at))
     }
-    return "${value("temperature_2m","°C")}  ·  Rain ${value("precipitation_probability","%")}  ·  Gusts ${value("wind_gusts_10m"," km/h")}"
-}
-fun Route.forecast(at:Double,now:Long):String {
-    require(eta(length)>0)
     val count=ceil((length-at)/50000).toInt().coerceIn(2,6)
     val distances=(0..count).map { at+(length-at)*it/count }
     val samples=distances.map { geo(it) }
@@ -39,10 +40,10 @@ fun Route.forecast(at:Double,now:Long):String {
     val lon=samples.joinToString(","){ (it.lon*100).roundToInt().div(100.0).toString() }
     val data=JSONArray(download("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&hourly=temperature_2m,precipitation_probability,wind_gusts_10m&timeformat=unixtime&forecast_days=3"))
     require(data.length()==samples.size)
-    return distances.mapIndexed { i,d ->
+    return distances.mapIndexedNotNull { i,d ->
         val target=now+(eta(d)-eta(at)).toLong()
-        "${((d-at)/1000).roundToInt()} km · ${time(target)}\n"+forecastRow(data.getJSONObject(i).getJSONObject("hourly"),target)
-    }.joinToString("\n\n")
+        readOutlook(data.getJSONObject(i).getJSONObject("hourly"),target,d)
+    }
 }
 
 data class Event(val at:Double,val text:String,val expires:Long)
@@ -68,16 +69,10 @@ fun Route.roadEvents(json:String,at:Double,now:Long):List<Event> {
 }
 
 object Traffic {
-    @Volatile private var current:Triple<Route,Long,List<Event>>?=null
+
     fun refresh(route:Route,at:Double):List<Event> {
         val json=download("https://services.arcgis.com/CXBb7LAjgIIdcsPt/arcgis/rest/services/NZTA_Highway_Information/FeatureServer/0/query?where=status%3D%27Active%27&outFields=status,locationArea,eventDescription,impact,startDate,endDate&outSR=4326&f=geojson")
         val now=System.currentTimeMillis()
-        return route.roadEvents(json,at,now).also { current=Triple(route,now,it) }
+        return route.roadEvents(json,at,now)
     }
-    fun nearby(route:Route,d:Double,now:Long):Event? {
-        val (r,time,events)=current ?: return null
-        if(route!==r || now-time !in 0..900000)return null
-        return events.firstOrNull { it.at-d in 0.0..900.0 && it.expires>now }
-    }
-    fun clear(){ current=null }
 }

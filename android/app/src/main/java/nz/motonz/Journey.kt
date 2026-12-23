@@ -105,3 +105,15 @@ fun Route.bendCount():Int {
     }
     return total
 }
+
+// Keep the planned route intact, including fuel grades and featured roads.
+fun Route.withApproach(approach:Route):Route {
+    require(!track && !approach.track && approach.end.distance(origin)<15)
+    val legs=JSONArray()
+    for(r in listOf(approach,this)) {
+        val source=JSONObject(r.source).getJSONObject("trip").getJSONArray("legs")
+        for(i in 0 until source.length()) legs.put(source.getJSONObject(i))
+    }
+    val via=approach.remaining(0.0)+Stop(origin,"Route start")+stages.dropLast(1).map{it.stop}
+    return taggedTrip(JSONObject().put("status",0).put("legs",legs),via)
+}

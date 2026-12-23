@@ -53,6 +53,37 @@ class Announcer {
 
 class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
     private var progress = Progress(initial.route, at)
+    var acquired=false
+        private set
+    var approaching=false
+        private set
+    private val resumeAt=at
+
+    fun approachFrom(now:Long):Geo? {
+        val fix=latest ?: return null
+        if(acquired || approaching || state.ride.route.track || !reliable(now-fix.time,fix.accuracy))return null
+        approaching=true
+        gate.reset()
+        state=state.copy(status="Connecting to your route…")
+        return fix.here
+    }
+
+    fun approached(connected:Route?,now:Long):Boolean {
+        if(!approaching)return false
+        approaching=false
+        val fix=latest ?: return false
+        if(acquired || !reliable(now-fix.time,fix.accuracy))return false
+        val at=connected?.match(fix.here.relativeTo(connected.origin),0.0,150.0)
+        if(connected==null || at==null || connected.end.distance(state.ride.route.end)>100) {
+            state=state.copy(status="No connection found · Try closer to a mapped road")
+            return false
+        }
+        progress=Progress(connected,at)
+        acquired=true
+        val changed=Ride(state.ride.title,connected,options=state.ride.options)
+        state=Guidance(changed,at,connected.next(at),fix.speed,"Connected")
+        return true
+    }
     private val gate = DetourGate()
     private var latest: NavFix? = null
     private var lastTime = -1L
@@ -75,10 +106,20 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
             return null
         }
         latest = fix
-        val cue = progress.update(fix.here.relativeTo(progress.route.origin),fix.time)
+        val point=fix.here.relativeTo(progress.route.origin)
+        if(!acquired && resumeAt>0) {
+            progress.route.match(point,resumeAt,1200.0)?.let { progress=Progress(progress.route,it) }
+        }
+        val cue = progress.update(point,fix.time)
         if (cue == null) {
-            val token = if (automatic) gate.miss(fix.time) else null
+            val token = if (automatic && !approaching) gate.miss(fix.time) else null
             state = Guidance(state.ride,progress.distance,status=when {
+                approaching -> "Connecting to your route…"
+                !acquired && !automatic -> {
+                    val metres=fix.here.distance(progress.route.geo(resumeAt)).roundToInt()
+                    val gap=if(metres<1000)"$metres m" else "${metres/1000} km"
+                    "$gap from " + if(resumeAt>0)"resume point" else "route start"
+                }
                 token != null -> "Finding another route…"
                 automatic -> "Off route · Guidance paused"
                 else -> "Off route · Stop to replan"
@@ -86,6 +127,8 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
             return token
         }
         gate.reset()
+        acquired=true
+        approaching=false
         state = Guidance(state.ride,progress.distance,cue,fix.speed,"On route")
         return null
     }
@@ -106,9 +149,49 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
             return false
         }
         val ride = Ride(state.ride.title,route,options=state.ride.options)
+        acquired=true
         progress = Progress(route,matched)
         gate.reset()
         state = Guidance(ride,matched,route.next(matched),fix.speed,"Route updated")
         return true
+    }
+}
+
+class Alerts {
+    private val spoken=mutableSetOf<String>()
+    private var lastAlert=-60000L
+    fun next(s:Guidance,b:Brief?,wall:Long,elapsed:Long):String? {
+        if(b==null || b.route!==s.ride.route || s.cue==null || s.ahead<=110 || elapsed-lastAlert<9000)return null
+        fun once(key:String,text:String):String? {
+            if(!spoken.add(s.ride.id+key))return null
+            lastAlert=elapsed
+            return text
+        }
+        b.camera(s.distance)?.let { d->
+            once("camera$d","Mapped speed camera nearby.")?.let{return it}
+        }
+        b.event(s.distance,wall)?.let { e->
+            once("road${e.at}","Road event reported nearby. Check signs.")?.let{return it}
+        }
+        b.warning(s.distance,wall)?.let { w->
+            val msg=if((w.gust ?: 0)>=60)"Forecast wind gusts of ${w.gust} kilometres per hour nearby." else "High chance of rain nearby."
+            once("weather${w.at}:${w.hour}",msg)?.let{return it}
+        }
+        return null
+    }
+}
+
+class GlanceControl {
+    private var quietSince:Long?=null
+    private var dark=false
+    fun dim(now:Long,enabled:Boolean,s:Guidance,alert:Boolean):Boolean {
+        if(!enabled || alert || s.cue==null || s.ride.route.track || s.ahead<=650 || (s.speed ?: 0)<8) {
+            quietSince=null
+            dark=false
+        } else if(s.ahead>=850) {
+            if(quietSince==null)quietSince=now
+            if(now-checkNotNull(quietSince)>=18000)dark=true
+        } else if(!dark)quietSince=null
+        return dark
     }
 }
