@@ -1,0 +1,55 @@
+name: Android ride checks
+on:
+  push:
+    branches: [android-ride-0.4.0]
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'demyari/motonz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+      - name: Restore verified offline roads and terrain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download android-v0.3.0 --repo "$GITHUB_REPOSITORY" -p MotoNZ-0.3.0.apk
+          echo '2c0cf9f4d1793565ea9f702f65398e2b9364c260a8ae8d4100682557631c18c7  MotoNZ-0.3.0.apk' | sha256sum -c -
+          unzip -q MotoNZ-0.3.0.apk assets/nz.zip assets/nz.sha256 -d app/src/main
+          cd app/src/main/assets
+          echo "$(cat nz.sha256)  nz.zip" | sha256sum -c -
+      - name: Build and run Android tests
+        run: |
+          gradle --console plain :app:assembleDebug :app:testDebugUnitTest
+      - name: Test report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as xml
+          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root=xml.parse(f).getroot()
+              print(root.attrib["name"],root.attrib["tests"],'tests',root.attrib["failures"],'failures')
+              for err in root.iter("failure"): print(err.text[:2000])
+          PY
+      - name: Inspect APK and signing certificate
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -n 20
+          unzip -p "$apk" assets/nz.zip | sha256sum
