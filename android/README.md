@@ -12,6 +12,12 @@ This development build is for stationary testing. The app requests precise GPS w
 
 The ride screen shows a north-up route trace, upcoming manoeuvre, distance and speed when available. Glance hides the trace. Android text to speech requires an English voice. Starting a ride hands GPS and speech to a location foreground service. The service runs independently of the display until End ride. The notification can reopen MotoNZ or end the ride. Enabling notifications is optional. If notifications are disabled, use the in-app End ride control. The app does not request always-on location permission. A poor fix or a significant deviation suspends instructions. The matcher is experimental and cannot disambiguate all parallel roads or crossings.
 
+## Motorcycle profiles and pre-ride fuel check
+
+Choose motorcycle to save a name, full-tank range, reserve distance, preferred petrol grade and road settings locally. A new route uses the selected preferences. A saved route keeps its existing geometry and the options used to calculate it.
+
+In Route overview, enter the current estimated range in kilometres, including the reserve. This value is deliberately blank each time. MotoNZ deducts the chosen reserve before estimating the first refuel distance. The minimum number of stops assumes a full refill each time and ideal station spacing. For interrupted rides the screen shows separate figures for resuming and starting again. Actual consumption, detours and station availability can change the result. No station or fuel grade availability is implied.
+
 ## Rerouting
 
 Automatic rerouting is an opt-in setting for each ride. When enabled, an off-route event can send the current location and destination to Valhalla while the screen is off. The app requires at least three reliable off-route fixes spanning five seconds. It waits at least 45 seconds between requests. It discards late replies after signal loss or rejoining, and checks the new route against the latest position and original destination. A valid replacement keeps road preferences and gets a separate saved entry. The original ride remains available. Without a usable replacement, guidance stays paused until a reliable match.
@@ -24,7 +30,7 @@ A progress checkpoint is written every 20 seconds during active guidance. Open S
 
 ## Remaining work
 
-No offline map packs, 3D terrain, fuel planning, or speed-limit data yet. Network calls, GPS, audio and power use still require device verification.
+No offline map packs, 3D terrain, automatic station selection, or speed-limit data yet. Network calls, GPS, audio and power use still require device verification.
 
 ## Regression checks
 

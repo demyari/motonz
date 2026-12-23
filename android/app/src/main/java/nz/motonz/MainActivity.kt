@@ -41,6 +41,7 @@ class MainActivity : Activity(), LocationListener {
     private var fix: Location? = null
     private var tracking = false
     private var darkMode = false
+    private val garage by lazy { Garage(this) }
     private var destination = ""
     private var options = Options(false,false,true)
     private var generation = 0
@@ -86,6 +87,7 @@ class MainActivity : Activity(), LocationListener {
             i
         }
         setContentView(root)
+        garage.selected()?.let { options = it.roads }
         plan()
     }
 
@@ -119,6 +121,20 @@ class MainActivity : Activity(), LocationListener {
         bends = check("Prefer winding roads",options.bends)
         highways = check("Avoid highways where possible",options.avoidHighways)
         sealed = check("Prefer sealed roads",options.sealed)
+        val bikes = button(garage.selected()?.name ?: "Choose motorcycle") {}
+        bikes.setOnClickListener {
+            garage.choose(Options(bends.isChecked,highways.isChecked,sealed.isChecked)) { selected ->
+                generation++
+                action.isEnabled = true
+                action.text = if (tracking) "Find route" else "Use GPS"
+                bikes.text = selected?.name ?: "Choose motorcycle"
+                options = selected?.roads ?: Options(false,false,true)
+                bends.isChecked = options.bends
+                highways.isChecked = options.avoidHighways
+                sealed.isChecked = options.sealed
+            }
+        }
+        box.add(bikes)
         box.add(bends)
         box.add(highways)
         box.add(sealed)
@@ -263,6 +279,34 @@ class MainActivity : Activity(), LocationListener {
         panel.add(label(ride.title,18))
         panel.add(label(format(route.length),26,lime))
         panel.add(RideView(this,route).apply { position = resume },dp(200))
+        garage.selected()?.let { bike ->
+            panel.add(label("Fuel check · ${bike.name}",18,lime))
+            val remaining = EditText(this).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                hint = "Current range in km (up to ${bike.rangeKm})"
+                setSingleLine()
+            }
+            val estimate = label("Enter the range left in your tank.",16)
+            fun checkFuel() {
+                val km = remaining.text.toString().toIntOrNull()
+                if (km == null || km !in 0..bike.rangeKm) {
+                    estimate.text = "Enter a range between 0 and ${bike.rangeKm} km."
+                    return
+                }
+                val trip = bike.plan(route.length,km)
+                estimate.text = if (resume == null) trip.describe() else
+                    "Resuming here · " + bike.plan(route.length-resume,km).describe() +
+                    "\nFrom the start · " + trip.describe()
+            }
+            remaining.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) = checkFuel()
+                override fun beforeTextChanged(s: CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s: CharSequence?,start:Int,before:Int,count:Int) {}
+            })
+            panel.add(remaining)
+            panel.add(estimate)
+            panel.add(label("Estimate only. Assumes full refills. Station locations and fuel availability are unverified.",14,muted))
+        }
         val details = if (saved) "Offline trace and ${route.cues.size} directions verified."
             else "Save to keep the route trace and directions offline."
         panel.add(label("$details No offline basemap. Rerouting needs data.",15,muted))
