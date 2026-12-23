@@ -180,6 +180,7 @@ class GpsTest {
     RideSession.clear()
  }
  @Test fun networkCannotOverwriteAccurateSatellitePosition(){
+    controller.setup();idle()
     val recent=fix(4f,900)
     check(!fix(24f).apply{provider="network"}.improves(recent))
     check(fix(7f).apply{provider="fused"}.improves(recent))

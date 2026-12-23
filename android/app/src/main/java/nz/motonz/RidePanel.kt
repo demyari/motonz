@@ -1,7 +1,5 @@
 package nz.motonz
 
-import android.content.Context
-import android.graphics.Color
 import android.view.*
 import android.widget.*
 import android.os.SystemClock
@@ -137,11 +135,16 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
                 put(scroll,0,-1,1.1f);put(map,0,-1,1f,left=12)
             } else {
                 dash.put(header)
-                val available=(MeasureSpec.getSize(h)-paddingTop-paddingBottom)/resources.displayMetrics.density
-                put(scroll,h=min(292,(available-160).toInt().coerceAtLeast(96)))
+                put(scroll)
                 put(map,-1,0,1f,top=5)
                 put(footer,top=7)
             }
+        }
+        if(!side) {
+            val maxHeader=(MeasureSpec.getSize(h)-paddingTop-paddingBottom-host.u(173)).coerceAtLeast(host.u(100))
+            val measure=MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w),MeasureSpec.EXACTLY)
+            scroll.measure(measure,MeasureSpec.makeMeasureSpec(maxHeader,MeasureSpec.AT_MOST))
+            scroll.layoutParams.height=scroll.measuredHeight
         }
         super.onMeasure(w,h)
     }
@@ -188,8 +191,10 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
             s.left<=8 -> "✓"
             ride.route.track -> "↑"
             else -> when(s.cue?.type){
-                9,10,11 -> "→"
-                14,15,16 -> "←"
+                9 -> "↗"
+                10,11 -> "→"
+                14,15 -> "←"
+                16 -> "↖"
                 12,13 -> "↶"
                 26,27 -> "↻"
                 4,5,6 -> "⚑"
@@ -201,8 +206,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
             ride.route.track && s.left>8 -> "Follow GPX track"
             else -> s.cue?.text
         }
-        val canJoin=!live && nav?.acquired==false && !nav.approaching && !ride.route.track &&
-            (s.status.contains("from ") || s.status.contains("connection") || s.status.contains("Off route") || s.status.contains("Reroute unavailable"))
+        val canJoin=!live && nav?.canConnect==true
         connect.visibility=if(canJoin)VISIBLE else GONE
         if(canJoin){
             val title=if(s.distance==0.0)"Route to start" else "Replan remaining stops"

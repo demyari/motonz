@@ -53,3 +53,57 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | sed -n "1,20p"
           unzip -p "$apk" assets/nz.zip | sha256sum
+      - name: Exercise the packaged APK on an Android 15 emulator
+        id: ride_check
+        if: ${{ !cancelled() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo setfacl -m "u:$(whoami):rw" /dev/kvm || sudo chown "$(whoami)" /dev/kvm
+          sys='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "emulator" "$sys" > /tmp/sdk.log 2>&1 || { tail -c 1000 /tmp/sdk.log; exit 1; }
+          avdmanager create avd -n moto -k "$sys" -d pixel_6 <<<no
+          emulator @moto -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none -memory 2600 -cores 2 > /tmp/emu.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          adb start-server
+          for i in {1..100}; do
+            if ! kill -0 "$pid"; then tail -50 /tmp/emu.log; exit 1; fi
+            if [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)" == "1" ]]; then break; fi
+            sleep 2
+          done
+          adb -e shell input keyevent 82
+          adb -e shell settings put global window_animation_scale 0
+          adb -e shell settings put global transition_animation_scale 0
+          adb -e shell settings put global animator_duration_scale 0
+          python3 tools/check_ride.py || { adb -e logcat -d -s AndroidRuntime:E | tail -80; exit 1; }
+      - name: Require successful emulator check
+        run: test "${{ steps.ride_check.outcome }}" = success
+      - name: Stage verified debug package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoNZ-Ride-0.4.0
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+  prerelease:
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MotoNZ-Ride-0.4.0
+      - name: Publish tested build once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mv app-debug.apk MotoNZ-Ride-0.4.0.apk
+          sha256sum MotoNZ-Ride-0.4.0.apk
+          gh release create android-v0.4.0 MotoNZ-Ride-0.4.0.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title 'MotoNZ Ride 0.4.0 for Android' \
+            --notes 'Stationary test build for Android 8+. Installs separately as MotoNZ Ride. Keep the previous app for its saved rides. Start can open guidance before the first precise fix. Away from a featured ride, use Route to start. Enable connected conditions on the route overview for forecast and NZTA updates. Camera coverage and mapped limits are incomplete. Do not rely on this build on the road. Includes OpenStreetMap contributors’ data (ODbL 1.0), terrain via Mapzen and optional Open-Meteo forecasts (CC BY 4.0). [Guide and credits](https://github.com/demyari/motonz/blob/android-v0.4.0/android/README.md).'

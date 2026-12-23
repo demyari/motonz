@@ -124,7 +124,8 @@ class MainActivity : Activity(), LocationListener {
             .setMessage(if (retry)
                 "Choose Precise and While using the app to centre the map and start rides. You can still search and plan without GPS."
                 else "Open Permissions → Location, allow access while using the app and turn on precise location. You can still search and plan without GPS.")
-            .setNegativeButton("Later",null)
+            .setNegativeButton("Later"){ _,_->pendingStart=null }
+            .setOnCancelListener { pendingStart=null }
             .setPositiveButton(if (retry) "Try again" else "App settings") { _,_ ->
                 if (retry) requestPosition() else openSettings(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     android.net.Uri.fromParts("package",packageName,null)))
@@ -432,6 +433,16 @@ class MainActivity : Activity(), LocationListener {
             panel.add(label("About $minutes min · ${route.bendCount()} bends · ${ride.options.style.title}",16,muted))
             for(s in route.stages.dropLast(1))panel.add(label("${format(s.end)} · ${s.stop.title}" +
                 (if(s.stop.grade>0)" · ${s.stop.grade} RON" else ""),16))
+        }
+        val positionNow=here()
+        if(positionNow!=null && positionNow.distance(route.geo(offset))>80) {
+            val gap=format(positionNow.distance(route.geo(offset)))
+            val note=when {
+                track -> "Join the track near its start for live tracking."
+                resume!=null -> "Start to connect to the remaining stops."
+                else -> "Choose Route to start in guidance to add an offline approach."
+            }
+            panel.add(label("$gap from the planned start. $note",15,steel))
         }
         garage.selected()?.let { bike ->
             panel.add(label("Fuel check · ${bike.name}",18,lime))

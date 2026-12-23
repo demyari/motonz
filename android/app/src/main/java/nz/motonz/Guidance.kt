@@ -57,6 +57,7 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
         private set
     var approaching=false
         private set
+    val canConnect get() = !acquired && !approaching && latest!=null && !state.ride.route.track
     private val resumeAt=at
 
     fun approachFrom(now:Long):Geo? {
