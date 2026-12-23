@@ -2,6 +2,7 @@ name: 3D ride checks
 on:
   push:
     branches: [android-motion-0.5.0]
+    paths: ['android/**']
 permissions:
   contents: read
 jobs:
@@ -99,23 +100,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
-  prerelease:
-    if: false
-    needs: android
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: MotoNZ-3D-0.5.0
-      - name: Publish tested build once
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mv app-debug.apk MotoNZ-3D-0.5.0.apk
-          sha256sum MotoNZ-3D-0.5.0.apk
-          gh release create android-v0.5.0 MotoNZ-3D-0.5.0.apk --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title 'MotoNZ 3D 0.5.0 for Android' \
-            --notes 'Android 8+ stationary test build. Installs separately as MotoNZ 3D. Open Explore → View ride → Preview → Play. Swipe to orbit, pinch to zoom and tap to reset. Live guidance uses estimated movement between confirmed fixes. Maps, alerts and bike motion are approximate. Keep the older app for its saved data. Do not rely on this build on the road. Map data © OpenStreetMap contributors (ODbL 1.0), terrain via Mapzen, optional Open-Meteo forecasts (CC BY 4.0). [Guide and credits](https://github.com/demyari/motonz/blob/android-v0.5.0/android/README.md).'
