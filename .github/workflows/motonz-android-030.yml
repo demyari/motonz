@@ -1,0 +1,39 @@
+name: Publish verified MotoNZ Android 0.3.0
+on:
+  push:
+    branches: [android-delivery-0.3.0]
+permissions:
+  contents: write
+jobs:
+  prerelease:
+    if: github.repository == 'demyari/motonz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify the signed build and attach it to a prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          manifest=android/release/0.3.0.sha
+          if ! gh api "$repo/git/trees/$GITHUB_SHA?recursive=1" --jq '.tree[].path' > paths; then exit 1; fi
+          if ! grep -Fxq "$manifest" paths; then
+            echo "Waiting for signed build manifest."
+            exit 0
+          fi
+          gh api -H 'Accept: application/vnd.github.raw+json' "$repo/contents/$manifest?ref=$GITHUB_SHA" > parts
+          apk=MotoNZ-0.3.0.apk
+          while read -r blob; do
+            [[ "$blob" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            gh api -H 'Accept: application/vnd.github.raw+json' "$repo/git/blobs/$blob" > part
+            test "$(git hash-object part)" = "$blob"
+            cat part >> "$apk"
+          done < parts
+          echo '2c0cf9f4d1793565ea9f702f65398e2b9364c260a8ae8d4100682557631c18c7  MotoNZ-0.3.0.apk' | sha256sum --check
+          gh release create android-v0.3.0 "$apk" --repo "$GITHUB_REPOSITORY" \
+            --target a31950ce7fd08160c19b275f83c2984a3acc92f2 --prerelease \
+            --title 'MotoNZ 0.3.0 for Android' \
+            --notes 'Download MotoNZ-0.3.0.apk below. Android 8+. Debug-signed test build with offline New Zealand maps and place search. Test while stationary. Do not rely on this build for riding. Map data © OpenStreetMap contributors (ODbL 1.0), terrain from Mapzen. [Instructions and credits](https://github.com/demyari/motonz/blob/a31950ce7fd08160c19b275f83c2984a3acc92f2/android/README.md).'
+          gh release view android-v0.3.0 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name, .size, .digest, .url]'
