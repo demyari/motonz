@@ -32,16 +32,12 @@ class MainActivity : Activity(), LocationListener {
     private var loadingPack=false
     private var packFailed=false
     val modes=arrayOf("2D · Low power","3D · Roadster","3D · Cruiser","3D · Adventure","3D · Touring","3D · Sport")
-    private lateinit var trace: RideView
-    private lateinit var distance: TextView
-    private lateinit var instruction: TextView
-    private lateinit var info: TextView
-    private var fix: Location? = null
-    private var tracking = false
-    private var darkMode = false
-    private var automaticGlance=true
-    private lateinit var changeDisplay:()->Unit
-    private var mappedCameras=emptyList<Double>()
+    private lateinit var dash:RidePanel
+    private var fix:Location?=null
+    private var tracking=false
+    private var providers=emptyList<String>()
+    private var pendingStart:(()->Unit)?=null
+    private var gpsStatus:TextView?=null
     val garage by lazy { Garage(this) }
     var options = Options(false,false,true)
     private var generation = 0
@@ -107,11 +103,10 @@ class MainActivity : Activity(), LocationListener {
         root.addView(explore.view(),LinearLayout.LayoutParams(-1,-1))
         root.requestApplyInsets()
     }
-    fun here()=fix?.takeIf{it.fresh()}?.geo()
+    fun here()=fix?.takeIf{it.usable()}?.geo()
 
     private val fine = Manifest.permission.ACCESS_FINE_LOCATION
     private val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
-    private val provider = LocationManager.GPS_PROVIDER
     private var requesting = false
     private fun granted(name: String) = checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
 
@@ -146,23 +141,32 @@ class MainActivity : Activity(), LocationListener {
         if (!active || currentRide != null || requesting) return
         if (!granted(fine)) {
             stopGps()
-            explore.gpsState(if(granted(coarse)) "Precise GPS off" else "Enable GPS")
+            status(if(granted(coarse)) "Precise GPS off" else "Enable GPS")
             if (!prefs.getBoolean("locationAsked",false) && !granted(coarse) && (firstLaunch || interactive)) {
                 requestPosition()
             } else if (interactive) permissionsHelp()
             return
         }
         try {
-            if (!gps.isProviderEnabled(provider)) {
+            val enabled=gps.sources()
+            if (enabled.isEmpty()) {
                 stopGps()
-                explore.gpsState("Location off")
+                status("Location off")
                 if (interactive) openSettings(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                 return
             }
-            if (!tracking) {
-                gps.requestLocationUpdates(provider,1000L,0f,this)
-                tracking = true
-                gps.getLastKnownLocation(provider)?.takeIf { it.fresh() }?.let(::onLocationChanged)
+            if (!tracking || interactive || providers!=enabled) {
+                if(tracking) gps.removeUpdates(this)
+                providers=gps.listen(this)
+                tracking=providers.isNotEmpty()
+                check(tracking)
+                gps.recent(providers)?.let(::onLocationChanged)
+            }
+            if (pendingStart!=null) {
+                val start=pendingStart
+                pendingStart=null
+                start?.invoke()
+                return
             }
             if (here()==null) {
                 loseFix("Finding GPS…")
@@ -170,7 +174,7 @@ class MainActivity : Activity(), LocationListener {
             }
         } catch (_: RuntimeException) {
             stopGps()
-            explore.gpsState("Retry GPS")
+            status("Retry GPS")
             if (interactive) message("GPS unavailable. Check location settings.")
         }
     }
@@ -186,7 +190,7 @@ class MainActivity : Activity(), LocationListener {
             1 -> {
                 requesting=false
                 syncGps()
-                if (!granted(fine)) message("Tap the GPS button to enable precise location.")
+                if (!granted(fine)) { pendingStart=null; message("Choose precise location to start guidance.") }
             }
             2 -> if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED)
                 message("Notifications off. End the ride inside MotoNZ.")
@@ -194,14 +198,17 @@ class MainActivity : Activity(), LocationListener {
     }
 
     private fun Location.geo() = Geo(latitude,longitude)
-    private fun Location.fresh() = hasAccuracy() && reliable(SystemClock.elapsedRealtime()-elapsedRealtimeNanos/1000000,accuracy)
+    private fun status(text:String,ready:Boolean=false){
+        gpsStatus?.text=text
+        explore.gpsState(text,ready)
+    }
     private fun loseFix(status: String) {
         handler.removeCallbacks(expire)
         if (fix != null) {
             fix = null
             explore.gps(null)
         }
-        explore.gpsState(status)
+        this.status(status)
     }
     private fun stopGps() {
         if (tracking) runCatching { gps.removeUpdates(this) }
@@ -209,21 +216,24 @@ class MainActivity : Activity(), LocationListener {
         loseFix("GPS paused")
     }
     override fun onProviderDisabled(provider: String) {
-        if (tracking && this.provider==provider) loseFix("Location off")
+        if (tracking && gps.sources().isEmpty()) loseFix("Location off")
     }
     override fun onProviderEnabled(provider: String) {
-        if (tracking && this.provider==provider) syncGps()
+        if (tracking) syncGps()
     }
     @Deprecated("Legacy GPS provider")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     override fun onLocationChanged(location: Location) {
-        if (!active || !tracking || currentRide != null || location.provider!=provider) return
-        if (location.elapsedRealtimeNanos <= (fix?.elapsedRealtimeNanos ?: 0)) return
-        if (!location.fresh()) return loseFix("Weak GPS")
+        if (!active || !tracking || currentRide != null || location.provider !in providers) return
+        if (!location.improves(fix)) {
+            if(here()==null && location.hasAccuracy() && location.accuracy.isFinite())
+                status("Waiting for GPS · ±${ceil(location.accuracy.toDouble()).toInt()} m")
+            return
+        }
         fix = location
         handler.removeCallbacks(expire)
         handler.postDelayed(expire,6001-(SystemClock.elapsedRealtime()-location.elapsedRealtimeNanos/1000000).coerceIn(0L,6000L))
-        explore.gpsState("GPS ±${ceil(location.accuracy.toDouble()).toInt()} m",true)
+        status("GPS ±${ceil(location.accuracy.toDouble()).toInt()} m",true)
         explore.gps(location.geo())
     }
 
@@ -488,30 +498,27 @@ class MainActivity : Activity(), LocationListener {
                 runRequest({store.save(ride)},"Save failed. Check storage."){overview(ride,true,resume,initialKm)}
             },0,46,1f,left=8)
         },top=10)
-        panel.put(type("BEFORE YOU GO",11,steel,true).apply{letterSpacing=.12f},top=21)
-        panel.space(5)
-        val brief=label("",15)
-        if(!track)panel.add(button("Weather along route"){
-            brief.visibility=View.VISIBLE
-            brief.text="Checking forecast…"
-            runRequest({runCatching {route.forecast(offset,System.currentTimeMillis()/1000)}.getOrNull()}) {
-                brief.text=it?.let { "Departing now · stops excluded\n$it\nOpen-Meteo · CC BY 4.0" } ?: "Forecast unavailable"
-            }
-        })
-        panel.add(button("Check NZTA events"){
-            brief.visibility=View.VISIBLE
-            brief.text="Checking road events…"
-            runRequest({runCatching {Traffic.refresh(route,offset)}.getOrNull()}) { events->
-                brief.text=when {
-                    events==null -> "NZTA feed unavailable."
-                    events.isEmpty() -> "No nearby events returned. Coverage is incomplete."
-                    else -> "Near route · NZTA · check signs\n"+events.take(12).joinToString("\n") { "${format(it.at-offset)} · ${it.text}" }
-                }
-            }
-        })
-        brief.visibility=View.GONE
+        panel.put(type("ON YOUR ROUTE",11,steel,true).apply{letterSpacing=.12f},top=21)
+        val brief=label("",15).apply{background=surface(fog,14);pad(13,12)}
+        val connected=CheckBox(this).apply {
+            text="Include forecast, wind and NZTA reports"
+            isChecked=prefs.getBoolean("conditions",false)
+            setTextColor(ink);buttonTintList=android.content.res.ColorStateList.valueOf(fire)
+            minHeight=dp(48)
+        }
+        fun refreshBrief(){
+            RoadBrief.check(route,offset,connected.isChecked)
+            brief.text=RoadBrief.current?.summary(offset,System.currentTimeMillis())
+        }
+        RoadBrief.observer={ if(dialog.isShowing)refreshBrief() }
+        connected.setOnCheckedChangeListener{_,value->
+            prefs.edit().putBoolean("conditions",value).apply()
+            refreshBrief()
+        }
+        panel.add(connected)
+        panel.add(label("Remember this choice. While enabled, rounded route points go to Open-Meteo (CC BY 4.0), including during active rides. NZTA uses a national feed. Coverage is incomplete.",13,muted))
         panel.add(brief)
-        panel.add(label("Weather shares sampled coordinates with Open-Meteo. NZTA checks use a national feed. Reports and camera locations can be incomplete.",14,muted))
+        refreshBrief()
         val reroute = CheckBox(this).apply {
             setTextColor(ink);buttonTintList=android.content.res.ColorStateList.valueOf(fire)
             text = if(ride.options.offline)"Reroute using NZ pack" else "Automatically reroute online"
@@ -525,33 +532,40 @@ class MainActivity : Activity(), LocationListener {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),2)
             })
         }
-        fun begin(offset: Double?) {
-            if (here()==null || !granted(fine)) {
-                enableGps()
-                return
+        val gpsLine=type("",14,steel,true).apply {gravity=Gravity.CENTER}
+        gpsStatus=gpsLine
+        gpsLine.text=when {
+            !granted(fine)->"Precise location required"
+            gps.sources().isEmpty()->"Location off · Tap Start to enable"
+            here()==null->"GPS acquiring · You can start now"
+            else->"GPS ready · ±${ceil(fix!!.accuracy.toDouble()).toInt()} m"
+        }
+        fun begin(from:Double?) {
+            if(!dialog.isShowing || currentRide!=null)return
+            fun launch(){
+                if(!active || !dialog.isShowing || isFinishing)return
+                if(RideSession.begin(this,ride,from ?: 0.0,reroute.isChecked,fix)) {
+                    dialog.dismiss()
+                } else {
+                    gpsLine.text="Unable to start · Check location access"
+                    syncGps()
+                }
             }
-            fun position(): Double? {
-                val here = fix?.takeIf { it.fresh() } ?: return null
-                return route.match(here.geo().relativeTo(route.origin),offset ?: 0.0,
-                    if (offset == null) 100.0 else 1200.0)
-            }
-            val first = position() ?: return message("Get a fresh GPS fix near the start or saved position.")
-            dialog.dismiss()
-            runRequest({
-                if (!saved) store.save(ride)
-                store.checkpoint(ride,first)
-            },"Unable to save ride. Check storage.") {
-                val at = position()
-                val here = fix
-                if (at == null || here == null) message("GPS changed. Reopen the saved route.")
-                else if (!RideSession.begin(this,ride,at,reroute.isChecked))
-                    message("Couldn’t start background guidance.")
+            pendingStart=::launch
+            syncGps(interactive=true)
+        }
+        dialog.setOnDismissListener {
+            if(gpsStatus===gpsLine){
+                pendingStart=null
+                gpsStatus=null
+                if(currentRide==null && RoadBrief.current?.route===route)RoadBrief.clear()
             }
         }
         if(resume!=null)panel.add(label("Resume from "+format(resume),16,steel))
         layout.put(stack().apply {
             pad(18,10)
-            put(cta("Start ride","arrow",fire){begin(resume)})
+            put(gpsLine,top=2)
+            put(cta("Start ride","arrow",fire){begin(resume)},top=6)
         })
         if(resume!=null)panel.add(button("Start from beginning"){begin(null)})
         if (!saved && track) panel.add(button("Save offline") {
@@ -594,85 +608,33 @@ class MainActivity : Activity(), LocationListener {
     private fun format(m: Double) = if (m >= 1000) String.format(Locale.US,"%.1f km",m/1000)
         else "${max(0,m.roundToInt())} m"
 
-    private fun showRide(ride: Ride) {
+    private fun showRide(ride:Ride) {
         stopGps()
-        val route = ride.route
-        currentRide = ride
+        currentRide=ride
         window.decorView.systemUiVisibility=0
         window.statusBarColor=dark
         window.navigationBarColor=dark
-        root.requestApplyInsets()
+        window.attributes=window.attributes.apply { screenBrightness=-1f }
+        root.setBackgroundColor(dark)
         root.removeAllViews()
-        root.keepScreenOn = true
-        automaticGlance=prefs.getBoolean("auto",true)
-        darkMode=false
-        mappedCameras=emptyList()
-        io.execute {
-            val positions=Maps.atlas?.cameras.orEmpty().mapNotNull { g ->
-                val (d,side)=route.nearest(g)
-                d.takeIf{side<40}
-            }.sorted()
-            runOnUiThread { if(currentRide===ride)mappedCameras=positions }
-        }
-        trace = RideView(this,route).apply { overview = false;mode=prefs.getInt("mode",1) }
-        distance = label("",42,lime)
-        instruction = label("",24)
-        info = label("",17,muted)
-        val guidance = column().apply { addView(distance); addView(instruction); addView(info) }
-        root.add(ScrollView(this).apply { addView(guidance) },0,1f)
-        root.add(trace,0,1f)
-        val glance = button("Glance") {}
-        fun mode() {
-            window.attributes=window.attributes.apply {screenBrightness=if(darkMode)0.12f else -1f}
-            trace.visibility = if (darkMode) View.GONE else View.VISIBLE
-            root.setBackgroundColor(if (darkMode) Color.BLACK else dark)
-            glance.text = if (darkMode) "Route" else "Glance"
-        }
-        changeDisplay=::mode
-        glance.setOnClickListener { automaticGlance=false;darkMode = !darkMode; mode() }
-        mode()
-        root.add(pair(glance,button("End ride") {
+        root.requestApplyInsets()
+        root.keepScreenOn=true
+        dash=RidePanel(this,ride) {
             AlertDialog.Builder(this).setMessage("End this ride?").setNegativeButton("Keep riding",null)
                 .setPositiveButton("End") { _,_ ->
                     if (RideSession.navigator != null)
                         startService(Intent(this,RideService::class.java).setAction(RideService.END))
                 }.show()
-        }))
+        }
+        root.addView(dash,LinearLayout.LayoutParams(-1,-1))
     }
     private fun display(state: Guidance?) {
-        if (state == null) {
-            if (currentRide != null) { plan(); syncGps() }
+        if (state==null) {
+            if(currentRide!=null){plan();syncGps()}
             return
         }
-        if (currentRide?.id != state.ride.id) showRide(state.ride)
-        if (state.cue == null) {
-            if(automaticGlance && darkMode){darkMode=false;changeDisplay()}
-            trace.position = null
-            distance.text = "—"
-            instruction.text = state.status
-            info.text = "Guidance paused"
-            return
-        }
-        val camera=mappedCameras.any {it-state.distance in 0.0..450.0}
-        val event=Traffic.nearby(state.ride.route,state.distance,System.currentTimeMillis())
-        if(automaticGlance){
-            val quiet=state.ahead>600 && !camera && event==null && !state.ride.route.track
-            if(quiet!=darkMode){darkMode=quiet;changeDisplay()}
-        }
-        trace.position = state.distance
-        distance.text = when {
-            state.left <= 8 -> "Near destination"
-            state.ahead <= 5 -> "Now"
-            else -> format(state.ahead)
-        }
-        instruction.text = when {
-            state.ride.route.track && state.left>8 -> "Follow GPX track"
-            event!=null && state.ahead>350 -> event.text
-            else -> state.cue.text
-        }
-        val limit=state.ride.route.limit(state.distance)
-        info.text = "${state.speed ?: "—"} km/h"+(limit?.let{" · Mapped $it"} ?: "")+
-            (if(camera)" · Camera nearby" else " · ${format(state.left)} left")
+        if(currentRide?.id!=state.ride.id) showRide(state.ride)
+        dash.bind(state)
     }
     override fun onStart() {
         super.onStart()
@@ -690,6 +652,8 @@ class MainActivity : Activity(), LocationListener {
         super.onStop()
     }
     override fun onDestroy() {
+        pendingStart=null
+        if(currentRide==null && gpsStatus!=null && RideSession.navigator==null)RoadBrief.clear()
         explore.close()
         io.shutdown()
         super.onDestroy()

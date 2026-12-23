@@ -14,9 +14,9 @@ class RideView(context: Context, private val route: Route) : View(context) {
     private val density = resources.displayMetrics.density
     private val lime = Color.rgb(184,252,85)
     var position: Double? = null
-        set(value) { field = value; redraw() }
+        set(value) { if(field!=value){field = value; redraw()} }
     var overview = true
-        set(value) { field = value; redraw() }
+        set(value) { if(field!=value){field = value; redraw()} }
     var mode=1
         set(value) { field=value; frame=null; redraw() }
     private val scene=Scene(route,density)

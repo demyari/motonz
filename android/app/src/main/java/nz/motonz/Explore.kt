@@ -36,6 +36,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
     private var locate=true
     private var keepCamera=false
     private val gpsLabel=type("Enable GPS",13,ink,true)
+    private var planGps:(()->Unit)?=null
     private var pickGps:((Geo)->Unit)?=null
     private var gpsHint:TextView?=null
     private var ride:Ride?=null
@@ -174,6 +175,9 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
         map.located(g,locate && g!=null)
         if(g==null){firstFix=false;return}
         locate=false
+        val waiting=planGps
+        planGps=null
+        waiting?.invoke()
         val pick=pickGps
         pickGps=null
         if(pick!=null)pick(g) else if(!firstFix)activeSearch?.invoke()
@@ -428,8 +432,13 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 val o=options().let{if(loop!=null)it.copy(offline=true)else it}
                 val a=origin ?: host.here()?.let{Place("My location","gps","",it)}
                 if(a==null){
-                    host.enableGps();error.text="Use precise GPS or choose a starting place above, then try again.";return
+                    planGps={ if(dlg.isShowing && origin==null)calculate(loop,bearing) }
+                    dlg.setOnDismissListener { planGps=null }
+                    error.text="Waiting for precise GPS. Routing will start automatically, or choose a start."
+                    host.enableGps()
+                    return
                 }
+                planGps=null
                 val end=target
                 if(loop==null && end==null){error.text="Choose a destination first.";return}
                 if(o.offline && map==null){error.text="Offline roads aren’t ready yet.";return}
@@ -454,6 +463,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
                 dlg.setOnDismissListener {future.cancel(true)}
             }
             fun redraw(){
+                planGps=null
                 content.removeAllViews();error.text=""
                 val block=stack().apply{background=surface(fog,21);pad(10,5)}
                 fun field(icon:String,title:String,detail:String,fn:()->Unit){
@@ -606,7 +616,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             items.put(type("Pinch to zoom, drag to explore or hold the map to drop a pin. Searches use the offline NZ index unless you request online results. Distances to places are straight-line estimates.",15,steel),top=12)
             items.put(entry("play","Try a sample ride","Pukekohe to Hamilton · simulation"){dlg.dismiss();host.demo()})
             items.divider()
-            items.put(type("MotoNZ 0.3.0  ·  Test build",16,ink,true),top=20)
+            items.put(type("MotoNZ Ride 0.4.0  ·  Test build",16,ink,true),top=20)
             items.put(type("For stationary testing. Coverage varies. GPS runs during active rides until you end the ride. Install an English voice for offline instructions. Rides and recent searches stay on this phone.",14,steel),top=10)
             items.put(type("© OpenStreetMap contributors · ODbL 1.0 via Geofabrik. Mapzen Terrain Tiles, NASA JPL and NOAA.",13,steel),top=18)
         }

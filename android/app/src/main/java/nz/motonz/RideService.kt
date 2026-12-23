@@ -19,9 +19,12 @@ object RideSession {
     var navigator: Navigator? = null
         private set
     var observer: ((Guidance?) -> Unit)? = null
-    fun begin(activity: Activity, ride: Ride, at: Double, automatic: Boolean): Boolean {
+    var seed:Location?=null
+    var connect:(()->Unit)?=null
+    fun begin(activity: Activity, ride: Ride, at: Double, automatic: Boolean, location:Location?=null): Boolean {
         if (navigator != null) return false
-        navigator = Navigator(ride,at,automatic)
+        seed=location?.takeIf { it.usable() }
+        navigator = Navigator(ride,at,automatic && !ride.route.track)
         return try {
             checkNotNull(activity.startForegroundService(Intent(activity,RideService::class.java)))
             publish()
@@ -34,6 +37,9 @@ object RideSession {
     fun publish() { observer?.invoke(navigator?.state) }
     fun clear() {
         navigator = null
+        seed=null
+        connect=null
+        RoadBrief.clear()
         publish()
     }
 }
@@ -47,6 +53,17 @@ class RideService : Service(), LocationListener {
     private var navigator: Navigator? = null
     private var speaker: TextToSpeech? = null
     private val announcer = Announcer()
+    private val alerts=Alerts()
+    private var previous:Location?=null
+    private var sources=emptyList<String>()
+    private val connected by lazy { getSharedPreferences("rideDisplay",MODE_PRIVATE).getBoolean("conditions",false) }
+    private val refresh=object:Runnable {
+        override fun run(){
+            val state=navigator?.state ?: return
+            RoadBrief.check(state.ride.route,state.distance,connected)
+            main.postDelayed(this,60000)
+        }
+    }
     private var ready = false
     private var lastSaved = 0L
     private var lastMessage = ""
@@ -68,7 +85,7 @@ class RideService : Service(), LocationListener {
         val open = PendingIntent.getActivity(this,0,
             Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),flags)
         val end = PendingIntent.getService(this,1,Intent(this,RideService::class.java).setAction(END),flags)
-        val icon = resources.getIdentifier("nav","drawable",packageName)
+        val icon = R.drawable.nav
         return Notification.Builder(this,CHANNEL).setSmallIcon(icon)
             .setContentTitle("MotoNZ · Ride active").setContentText(text)
             .setContentIntent(open).setCategory(Notification.CATEGORY_NAVIGATION)
@@ -80,7 +97,7 @@ class RideService : Service(), LocationListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == END) {
-            if (navigator != null) {
+            if (navigator != null || RideSession.navigator!=null) {
                 disk.execute { runCatching { store.finish() }.onFailure { warn("Couldn’t clear recovery point") } }
                 release()
             }
@@ -95,9 +112,18 @@ class RideService : Service(), LocationListener {
                 startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(ID,notification)
             navigator = checkNotNull(RideSession.navigator)
-            lastSaved = now()
-            gps.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000L,0f,this)
-            speaker = TextToSpeech(this) { result ->
+            val nav=checkNotNull(navigator)
+            sources=gps.listen(this)
+            check(sources.isNotEmpty())
+            persist(nav.state,true)
+            RideSession.connect=::connectToStart
+            RoadBrief.observer={navigator?.let { render(it.state) }}
+            refresh.run()
+            val initial=listOfNotNull(RideSession.seed,gps.recent(sources)).filter { it.usable() }.maxByOrNull { it.elapsedRealtimeNanos }
+            RideSession.seed=null
+            initial?.let(::onLocationChanged)
+            if(initial==null)main.postDelayed(expiry,6001)
+            runCatching { speaker = TextToSpeech(this) { result ->
                 main.post {
                     val tts = speaker ?: return@post
                     ready = result == TextToSpeech.SUCCESS && tts.setLanguage(Locale.forLanguageTag("en-NZ")) >= 0
@@ -108,27 +134,60 @@ class RideService : Service(), LocationListener {
                         navigator?.state?.let { speak(it) }
                     } else warn("English voice unavailable. Visual guidance only.")
                 }
-            }
+            } }.onFailure { warn("Speech unavailable. Visual guidance only.") }
         } catch (_: RuntimeException) {
-            warn("Ride could not start. Check location permissions.")
+            warn("Ride could not start. Check precise location and device location settings.")
             release()
             stopSelf()
         }
         return START_NOT_STICKY
     }
 
+    private fun connectToStart() {
+        val nav=navigator ?: return
+        val atlas=Maps.atlas ?: return warn("Wait for the offline roads to load.")
+        val here=nav.approachFrom(now()) ?: return warn("Waiting for a current position.")
+        val state=nav.state
+        val route=state.ride.route
+        val options=state.ride.options.copy(offline=true)
+        render(state)
+        network.execute {
+            val result=runCatching {
+                if(state.distance==0.0)route.withApproach(atlas.route(here,route.origin,options))
+                else atlas.route(here,route.end,options,route.remaining(state.distance))
+            }.getOrNull()
+            main.post {
+                if(navigator!==nav)return@post
+                if(nav.approached(result,now()))changed(nav.state)
+                else if(!nav.acquired)warn("No connection yet. Check GPS and move closer to a mapped road.")
+                render(nav.state)
+            }
+        }
+    }
+    private fun changed(state:Guidance) {
+        speaker?.stop()
+        announcer.reset()
+        persist(state,true)
+        RoadBrief.check(state.ride.route,state.distance,connected)
+    }
     private fun warn(text: String) {
         main.post { Toast.makeText(applicationContext,text,Toast.LENGTH_LONG).show() }
     }
 
     override fun onLocationChanged(location: Location) {
         val nav = navigator ?: return
+        if (location.provider !in sources || !location.improves(previous)) {
+            if(previous?.usable()!=true && location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy>25f)
+                pause("Weak GPS · ±${location.accuracy.roundToInt()} m")
+            return
+        }
+        previous=location
         val time = location.elapsedRealtimeNanos / 1000000
         if (time <= lastFix) return
         lastFix = time
         val fix = NavFix(Geo(location.latitude,location.longitude),time,
             if (location.hasAccuracy()) location.accuracy else Float.NaN,
-            if (location.hasSpeed()) (location.speed * 3.6).roundToInt() else null)
+            if (location.hasSpeed() && location.speed.isFinite()) (location.speed * 3.6).roundToInt() else null)
         val token = nav.update(fix,now())
         main.removeCallbacks(expiry)
         main.postDelayed(expiry,(6001 - (now()-time)).coerceIn(1L,6001L))
@@ -142,9 +201,7 @@ class RideService : Service(), LocationListener {
             main.post {
                 if (navigator !== nav) return@post
                 if (nav.replace(token,replacement,now())) {
-                    speaker?.stop()
-                    announcer.reset()
-                    persist(nav.state,true)
+                    changed(nav.state)
                 }
                 render(nav.state)
             }
@@ -168,8 +225,10 @@ class RideService : Service(), LocationListener {
 
     private fun speak(state: Guidance) {
         if (!ready || now()-lastFix !in 0..6000) return
-        val text = announcer.prompt(state) ?: return
-        if (speaker?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"turn") == TextToSpeech.ERROR) {
+        val turn=announcer.prompt(state)
+        val text = turn ?: alerts.next(state,RoadBrief.current,System.currentTimeMillis(),now()) ?: return
+        val queue=if(turn!=null)TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        if (speaker?.speak(text,queue,null,if(turn!=null)"turn" else "road") == TextToSpeech.ERROR) {
             ready = false
             warn("Speech failed. Visual guidance only.")
         }
@@ -191,12 +250,19 @@ class RideService : Service(), LocationListener {
         nav.pause(reason)
         render(nav.state)
     }
-    override fun onProviderDisabled(provider: String) = pause("GPS disabled")
+    override fun onProviderDisabled(provider: String) {
+        if(gps.sources().isEmpty()) {
+            previous=null
+            main.removeCallbacks(expiry)
+            pause("Location off · Enable in settings")
+        }
+    }
     override fun onProviderEnabled(provider: String) {}
     @Deprecated("Legacy GPS provider")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
     private fun release() {
+        main.removeCallbacks(refresh)
         main.removeCallbacks(expiry)
         runCatching { gps.removeUpdates(this) }
         speaker?.stop()
