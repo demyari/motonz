@@ -13,7 +13,7 @@ class Scene(private val route:Route,private val density:Float) {
         val c=Canvas(bitmap)
         c.drawColor(0xff121f28.toInt())
         val origin=route.geo(d)
-        val tilt=mode!=0
+        val tilt=false
         val a=route.point(d-8)
         val b=route.point(d+22)
         val angle=atan2(b.x-a.x,a.y-b.y)
@@ -100,16 +100,7 @@ class Scene(private val route:Route,private val density:Float) {
         pen.color=0xff061015.toInt()
         val x=cx.toFloat();val y=cy.toFloat()
         c.drawCircle(x,y,density*23,pen)
-        if(tilt) {
-            val icon=marker?.takeIf { it.first==mode }?.second ?: run {
-                val side=ceil(68*density).toInt()
-                val image=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
-                Motorcycle(mode).draw(Canvas(image),side/2f,side/2f+10*density,29*density,0.20)
-                marker=mode to image
-                image
-            }
-            c.drawBitmap(icon,x-icon.width/2f,y-icon.height/2f,null)
-        } else poly(listOf(Point(cx,cy-15*density),Point(cx-11*density,cy+12*density),Point(cx,cy+7*density),Point(cx+11*density,cy+12*density)),Color.WHITE)
+        poly(listOf(Point(cx,cy-15*density),Point(cx-11*density,cy+12*density),Point(cx,cy+7*density),Point(cx+11*density,cy+12*density)),Color.WHITE)
         pen.textAlign=Paint.Align.LEFT;pen.textSize=density*10;pen.color=Color.WHITE
         pen.color=0xd0101f26.toInt()
         c.drawRect(0f,height-20*density,width.toFloat(),height.toFloat(),pen)

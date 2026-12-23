@@ -616,7 +616,7 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             items.put(type("Pinch to zoom, drag to explore or hold the map to drop a pin. Searches use the offline NZ index unless you request online results. Distances to places are straight-line estimates.",15,steel),top=12)
             items.put(entry("play","Try a sample ride","Pukekohe to Hamilton · simulation"){dlg.dismiss();host.demo()})
             items.divider()
-            items.put(type("MotoNZ Ride 0.4.0  ·  Test build",16,ink,true),top=20)
+            items.put(type("MotoNZ 3D 0.5.0  ·  Test build",16,ink,true),top=20)
             items.put(type("For stationary testing. Coverage varies. GPS runs during active rides until you end the ride. Install an English voice for offline instructions. Rides and recent searches stay on this phone.",14,steel),top=10)
             items.put(type("© OpenStreetMap contributors · ODbL 1.0 via Geofabrik. Mapzen Terrain Tiles, NASA JPL and NOAA.",13,steel),top=18)
         }

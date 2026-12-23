@@ -1,7 +1,7 @@
-name: Android ride checks
+name: 3D ride checks
 on:
   push:
-    branches: [android-ride-0.4.0]
+    branches: [android-motion-0.5.0]
 permissions:
   contents: read
 jobs:
@@ -94,12 +94,13 @@ jobs:
       - name: Stage verified debug package
         uses: actions/upload-artifact@v4
         with:
-          name: MotoNZ-Ride-0.4.0
+          name: MotoNZ-3D-0.5.0
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
   prerelease:
+    if: false
     needs: android
     runs-on: ubuntu-latest
     permissions:
@@ -107,14 +108,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: MotoNZ-Ride-0.4.0
+          name: MotoNZ-3D-0.5.0
       - name: Publish tested build once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mv app-debug.apk MotoNZ-Ride-0.4.0.apk
-          sha256sum MotoNZ-Ride-0.4.0.apk
-          gh release create android-v0.4.0 MotoNZ-Ride-0.4.0.apk --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title 'MotoNZ Ride 0.4.0 for Android' \
-            --notes 'Stationary test build for Android 8+. Installs separately as MotoNZ Ride. Keep the previous app for its saved rides. Start can open guidance before the first precise fix. Away from a featured ride, use Route to start. Enable connected conditions on the route overview for forecast and NZTA updates. Camera coverage and mapped limits are incomplete. Do not rely on this build on the road. Includes OpenStreetMap contributors’ data (ODbL 1.0), terrain via Mapzen and optional Open-Meteo forecasts (CC BY 4.0). [Guide and credits](https://github.com/demyari/motonz/blob/android-v0.4.0/android/README.md).'
+          mv app-debug.apk MotoNZ-3D-0.5.0.apk
+          sha256sum MotoNZ-3D-0.5.0.apk
+          gh release create android-v0.5.0 MotoNZ-3D-0.5.0.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title 'MotoNZ 3D 0.5.0 for Android' \
+            --notes 'Stationary test build for Android 8+. Installs separately as MotoNZ Ride. Keep the previous app for its saved rides. Start can open guidance before the first precise fix. Away from a featured ride, use Route to start. Enable connected conditions on the route overview for forecast and NZTA updates. Camera coverage and mapped limits are incomplete. Do not rely on this build on the road. Includes OpenStreetMap contributors’ data (ODbL 1.0), terrain via Mapzen and optional Open-Meteo forecasts (CC BY 4.0). [Guide and credits](https://github.com/demyari/motonz/blob/android-v0.5.0/android/README.md).'

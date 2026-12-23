@@ -34,7 +34,7 @@ def wait_for(label, tap=False, gps=False, timeout=55):
     raise RuntimeError("Timed out waiting for "+label)
 
 print(adb("install","-g","app/build/outputs/apk/debug/app-debug.apk"))
-print(adb("shell","am","start","-W","-n","nz.motonz.ride/nz.motonz.MainActivity"))
+print(adb("shell","am","start","-W","-n","nz.motonz.motion/nz.motonz.MainActivity"))
 wait_for("View ride",tap=True)
 wait_for("Start ride",tap=True)
 wait_for("NEXT MANOEUVRE",gps=True)
