@@ -63,7 +63,15 @@ jobs:
           sudo setfacl -m "u:$(whoami):rw" /dev/kvm || sudo chown "$(whoami)" /dev/kvm
           sys='system-images;android-35;google_apis;x86_64'
           sdkmanager --install "emulator" "$sys" > /tmp/sdk.log 2>&1 || { tail -c 1000 /tmp/sdk.log; exit 1; }
-          avdmanager create avd -n moto -k "$sys" -d pixel_6 <<<no
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force --name moto --package "$sys" --device pixel_6 --path "$ANDROID_AVD_HOME/moto.avd" <<<no
+          avdmanager list avd
+          test -s "$ANDROID_AVD_HOME/moto.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/moto.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/moto.ini"
+          emulator -list-avds
+          echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/moto.avd/config.ini"
           emulator @moto -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none -memory 2600 -cores 2 > /tmp/emu.log 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
@@ -74,6 +82,9 @@ jobs:
             sleep 2
           done
           adb -e shell input keyevent 82
+          adb -e shell wm dismiss-keyguard
+          adb -e shell svc power stayon true
+          adb -e shell cmd location set-location-enabled true
           adb -e shell settings put global window_animation_scale 0
           adb -e shell settings put global transition_animation_scale 0
           adb -e shell settings put global animator_duration_scale 0
