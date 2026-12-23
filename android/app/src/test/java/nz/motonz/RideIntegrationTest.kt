@@ -94,7 +94,7 @@ class RideIntegrationTest {
             val planned=Route.parse(atlas.data("ride0")!!.bufferedReader().use{it.readText()})
             val opts=Options(false,false,true,offline=true)
             val start=atlas.routePlace(atlas.lookup("Ramarama",a).first(),opts)
-            val approach=atlas.route(start,planned.origin,opts)
+            val approach=atlas.route(start,planned.origin,opts,emptyList())
             val joined=planned.withApproach(approach)
             assertEquals(approach.length+planned.length,joined.length,1.0)
             assertEquals(planned.end,joined.end)

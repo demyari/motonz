@@ -79,7 +79,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
         max=1000;progressTintList=android.content.res.ColorStateList.valueOf(orange)
     }
     private val connect=host.cta("Route to start",shade=fire){ RideSession.connect?.invoke() }
-    private val display=host.type("",15,paper,true).apply {
+    private val dimButton=host.type("",15,paper,true).apply {
         gravity=Gravity.CENTER;background=host.surface(panel,15)
         tap { auto=!auto; prefs.edit().putBoolean("auto",auto).apply(); RideSession.publish() }
     }
@@ -91,8 +91,8 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
         gravity=Gravity.CENTER;background=host.surface(panel,15);tap(end)
     }
     private fun updateButtons() {
-        display.text=if(auto)"Auto dim" else "Stay lit"
-        display.setTextColor(if(auto)orange else frost)
+        dimButton.text=if(auto)"Auto dim" else "Stay lit"
+        dimButton.setTextColor(if(auto)orange else frost)
         mode.text=if(trace.mode==0)"3D view" else "2D view"
     }
     private val header=host.stack().apply {
@@ -113,7 +113,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
             put(host.stack().apply {put(arrival);put(remaining,top=3)},0,-2,2f)
         },top=6)
         put(host.stack(true).apply {
-            put(display,0,49,1.1f);put(mode,0,49,1f,left=7);put(ending,0,49,1f,left=7)
+            put(dimButton,0,49,1.1f);put(mode,0,49,1f,left=7);put(ending,0,49,1f,left=7)
         },top=9)
     }
     private val map=FrameLayout(host).apply {

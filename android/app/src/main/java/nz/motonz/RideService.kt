@@ -153,7 +153,7 @@ class RideService : Service(), LocationListener {
         render(state)
         network.execute {
             val result=runCatching {
-                if(state.distance==0.0)route.withApproach(atlas.route(here,route.origin,options))
+                if(state.distance==0.0)route.withApproach(atlas.route(here,route.origin,options,emptyList()))
                 else atlas.route(here,route.end,options,route.remaining(state.distance))
             }.getOrNull()
             main.post {
@@ -196,8 +196,12 @@ class RideService : Service(), LocationListener {
         if (token == null) return
         val old = nav.state.ride
         val via=old.route.remaining(nav.state.distance)
+        val keepStart=!nav.acquired && nav.state.distance==0.0
         network.execute {
-            val replacement = runCatching { Maps.calculate(fix.here,old.route.end,old.options,via) }.getOrNull()
+            val replacement = runCatching {
+                if(keepStart)old.route.withApproach(Maps.calculate(fix.here,old.route.origin,old.options))
+                else Maps.calculate(fix.here,old.route.end,old.options,via)
+            }.getOrNull()
             main.post {
                 if (navigator !== nav) return@post
                 if (nav.replace(token,replacement,now())) {
