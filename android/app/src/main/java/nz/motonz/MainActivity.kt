@@ -130,7 +130,7 @@ class MainActivity : Activity(), LocationListener {
             setSelection(options.style.ordinal)
             minimumHeight=dp(52)
         }
-        local=check(if(Maps.atlas!=null)"Route offline · NZ map" else "Offline routing · preparing map",Maps.atlas!=null && prefs.getBoolean("offline",true))
+        local=check(if(Maps.atlas!=null)"Route offline · NZ map" else "Offline routing · preparing map",prefs.getBoolean("offline",true))
         local.isEnabled=Maps.atlas!=null
         local.setOnCheckedChangeListener { _,enabled -> if(Maps.atlas!=null)prefs.edit().putBoolean("offline",enabled).apply() }
         highways = check("Avoid highways where possible",options.avoidHighways)
@@ -268,6 +268,9 @@ class MainActivity : Activity(), LocationListener {
                     status.text=if(fix==null)"NZ map ready · Use GPS or preview a ride" else "GPS ready"
                 }.onFailure {
                     packFailed=true
+                    local.text="NZ map unavailable · uncheck to use online routing"
+                    local.isChecked=true
+                    local.isEnabled=true
                     status.text="NZ map unavailable. Free storage and retry in NZ map pack."
                 }
                 action.isEnabled=true

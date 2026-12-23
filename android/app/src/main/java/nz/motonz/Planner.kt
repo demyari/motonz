@@ -34,23 +34,36 @@ object Maps {
         var radius=goal*.234
         val tried=mutableSetOf<Pair<Geo,Geo>>()
         val begin=System.nanoTime()
-        for((i,shift) in listOf(0,0,17,-17,31,-31,8,-8,43,-43,23,-23).withIndex()){
+        val directions=if(km>=150)listOf(0,44,-44,0,17,-17,31,-31,8,-8,43,-43)
+            else listOf(0,0,17,-17,31,-31,8,-8,43,-43,23,-23)
+        for((i,shift) in directions.withIndex()){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
             if(i>0 && System.nanoTime()-begin>9_000_000_000L)break
-            val spread=if(i%3==0)32 else if(i%3==1)25 else 41
-            val a=anchor(bearing+shift-spread,radius) ?: continue
-            val b=anchor(bearing+shift+spread,radius,a) ?: continue
+            // Try one side of the requested heading if water or a dense city blocks a wide sweep.
+            val coastal=abs(shift)==44
+            val spread=if(coastal)35 else if(i%3==0)32 else if(i%3==1)25 else 41
+            val a=anchor(bearing+shift-spread,when(shift){44->goal*.165;-44->goal*.20;else->radius}) ?: continue
+            val b=anchor(bearing+shift+spread,when(shift){44->goal*.20;-44->goal*.165;else->radius},a) ?: continue
             if(!tried.add(a.geo to b.geo))continue
-            val route=try {
-                map.routeWithin(from,from,o.copy(offline=true),listOf(a,b),
-                    min(begin+12_000_000_000L,System.nanoTime()+2_500_000_000L))
-            } catch (_:IllegalStateException){
-                radius=max(radius*.89,goal*.155)
-                continue
+            val deadline=min(begin+12_000_000_000L,System.nanoTime()+2_500_000_000L)
+            fun attempt(stops:List<Stop>):Route? = try {
+                map.routeWithin(from,from,o.copy(offline=true),stops,deadline)
+            } catch (_:IllegalStateException){null}
+              catch (_:IllegalArgumentException){null}
+            var route=attempt(listOf(a,b)) ?: run {
+                if(!coastal)radius=max(radius*.89,goal*.155)
+                null
+            } ?: continue
+            if(coastal && route.length<goal*.90){
+                val extra=anchor(bearing+shift*3,goal*.125)
+                if(extra!=null) {
+                    val longer=attempt(if(shift>0)listOf(a,b,extra) else listOf(extra,a,b))
+                    if(longer!=null && abs(longer.length-goal)<abs(route.length-goal) &&
+                        longer.repeatedFraction()<.20)route=longer
+                }
             }
-              catch (_:IllegalArgumentException){continue}
             val ratio=route.length/goal
-            radius=(radius/ratio).coerceIn(goal*.135,goal*.29)
+            if(!coastal)radius=(radius/ratio).coerceIn(goal*.135,goal*.29)
             if(ratio !in .76..1.24 || route.end.distance(route.origin)>3)continue
             val repeat=route.repeatedFraction()
             if(repeat>.24)continue
