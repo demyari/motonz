@@ -15,10 +15,12 @@ private data class Snap(val road:Road,val i:Int,val t:Double,val at:Geo) {
         return exits to entries
     }
 }
-private fun Atlas.snap(q:Geo,o:Options):Snap {
-    var error=95.0
+fun Atlas.nearestRoad(q:Geo,o:Options,radius:Double)=snap(q,o,radius,true).at
+private fun Atlas.snap(q:Geo,o:Options,radius:Double=95.0,place:Boolean=false):Snap {
+    var error=radius
     var best:Snap?=null
     for(key in q.tiles(error)) for(r in cell(key).roads) {
+        if(place && r.kind in listOf(0,5))continue
         if(r.flags and 3==0 || o.sealed && r.flags and 4!=0)continue
         var a=r.points.first().relativeTo(q)
         for(i in 1..r.points.lastIndex) {

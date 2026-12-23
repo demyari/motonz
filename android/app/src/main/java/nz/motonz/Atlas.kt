@@ -60,6 +60,7 @@ private fun JSONArray.geo()=Geo(getInt(0)/1e6,getInt(1)/1e6)
 private fun <T> JSONArray.items(f:(JSONArray)->T)=List(length()) { f(getJSONArray(it)) }
 class Atlas(file:File):Closeable {
     private val zip=ZipFile(file)
+    fun data(name:String):InputStream? = zip.getEntry(name)?.let { zip.getInputStream(it) }
     val stations:List<Station>
     val towns:List<Stop>
     val cameras:List<Geo>

@@ -1,18 +1,20 @@
-# MotoNZ for Android · 0.2.0
+# MotoNZ for Android · 0.3.0
 
 Native Kotlin app for stationary evaluation on Android 8 or newer. The web version in the repository root is independent.
 
 ## First run
 
-Allow roughly 150 MB free after installation. The app unpacks the bundled New Zealand roads and terrain into private storage on first launch, verifies the archive and opens the index. No additional download is required. Select **Try a sample ride** and then **Preview ride** to explore Pukekohe to Hamilton without location access. Scrub the route, play it, jump ahead to a turn or switch between the 2D view and five 3D motorcycle markers. Simulation does not start the location service or feed positions into real guidance.
+Allow roughly 200 MB free after installation. The app unpacks the bundled New Zealand roads and terrain into private storage on first launch, verifies the archive and opens the index. No additional download is required. Open **Explore → View ride → Preview** to try Hūnua backroads, or select another featured route using the arrows. The original Pukekohe to Hamilton simulation is in Ride settings. Scrub the route, play it, jump ahead to a turn or switch between the 2D view and five 3D motorcycle markers. Simulation does not start the location service or feed positions into real guidance.
 
-For live testing, enable precise location and choose **Use GPS**. Offline town search and NZ coordinates use the installed map. Online address search uses Android’s geocoder. Selecting online routing sends the start, destination and any stops to the public Valhalla demo service. Use this only for light testing. Arrange suitable service hosting before distribution.
+Tap **Search places or addresses** to find streets, house numbers, towns and mapped businesses offline. Try “296A Dominion Road”, “BP Bombay” or “Hunua”. Shortcuts list nearby fuel, cafés and lookouts. Distances use GPS if available or the map centre. Area labels may be estimated from the nearest mapped settlement. Tap a result to show its pin, bookmark it or choose Directions. Press and hold the map to drop a pin. Regional map detail varies with zoom level. Coverage is limited to mapped features in the NZ extract.
+
+In **Plan**, tap the start row to choose a location without GPS. Select a destination, add any stops and choose **Find route**. A destination may snap to a nearby road. Check the endpoint before riding. For live testing, allow precise location and start near the route origin. The optional **Search online** action sends the query to Android’s geocoder. Selecting online routing sends the start, destination and any stops to the public Valhalla demo service. Use this only for light testing. Arrange suitable service hosting before distribution.
 
 ## Planning
 
 - Choose Direct, Scenic, Twisty or Technical. Avoiding highways is a preference. The sealed setting excludes known unpaved roads offline, but unknown surfaces may still be returned.
-- Add up to 15 stops or set a local home location. Round trips start at the current fix and use their own offline waypoints. Their length and direction are approximate. Routes can overlap or fail when the local road network or search budget is insufficient.
-- Save motorcycle profiles with a preferred petrol grade and reserve. Enter the estimated range left before planning refills. Station search only offers mapped matches for that grade. Selecting a stop recalculates the detour and checks the distance to the stop. A full refill is assumed at each matching stop. Verify actual grade, access, opening hours and range independently.
+- Add up to 15 stops or set a local home location. Round trips start at the selected place or GPS fix and use their own offline waypoints. Their length and direction are approximate. Routes can overlap or fail when the local road network or search budget is insufficient.
+- Save motorcycle profiles with a preferred petrol grade and reserve. Enter the estimated range left before planning refills. The ride fuel planner only offers mapped matches for that grade. Selecting a stop recalculates the detour and checks the distance to the stop. A full refill is assumed at each matching stop. Verify actual grade, access, opening hours and range independently.
 - The optional forecast sends rounded points to Open-Meteo. Times assume immediate departure without breaks. The NZTA button downloads a national events feed and matches nearby active reports. Results can be incomplete or relate to adjacent roads. Nearby event prompts expire after 15 minutes or at the event end. They do not block roads in the router.
 - GPX import accepts one NZ track segment or route up to 5 MB and 60,000 points. Imported tracks provide a line without inferred turns or rerouting.
 
@@ -26,14 +28,14 @@ Rides are stored locally with a recovery point updated about every 20 seconds du
 
 ## Rebuild
 
-From this directory, install Python 3, osmium 4.4 and Pillow, plus unzip and sha256sum. Use a New Zealand OSM PBF extract from [Geofabrik](https://download.geofabrik.de/australia-oceania/new-zealand.html). Run the following in a Bash shell.
+From this directory, install Python 3, osmium 4.4, Pillow, SciPy and Shapely 2, plus unzip and sha256sum. Use a New Zealand OSM PBF extract from [Geofabrik](https://download.geofabrik.de/australia-oceania/new-zealand.html). Run the following in a Bash shell.
 
 ```sh
 bash tools/make_map.sh /path/to/new-zealand.osm.pbf
 gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The map generator needs several GB of memory and network access for Mapzen terrain tiles. Check the terrain log for missing tiles. The archive and digest are generated assets excluded from Git. Generate them before packaging. Gradle uses JDK 17, Gradle 8.11.1 and Android SDK 35. The build output is app/build/outputs/apk/debug/app-debug.apk. Keep signing material outside Git.
+The map generator needs several GB of memory and network access for Mapzen terrain tiles. Check the terrain log for missing tiles. The regional geometry and indexed search data are generated by the scripts under tools. The bundled featured route fixtures under tools/rides are derived from the NZ OSM extract under ODbL 1.0. The archive and digest are generated assets excluded from Git. Generate them before packaging. Gradle uses JDK 17, Gradle 8.11.1 and Android SDK 35. The build output is app/build/outputs/apk/debug/app-debug.apk. Keep signing material outside Git.
 
 Unit tests cover routing, GPS quality, recovery, GPX, station matching, weather and event filtering, archive installation and motorcycle geometry. Before use on the road, verify permission denial and recovery, screen-off GPS, speech, power consumption, offline restart, deviation and tunnel recovery on a physical device. Test while stationary with simulated location input first.
 

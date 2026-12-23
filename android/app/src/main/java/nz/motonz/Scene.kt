@@ -95,7 +95,7 @@ class Scene(private val route:Route,private val density:Float) {
             }
         }
         poly(line,0xff102223.toInt(),density*10)
-        poly(line,0xffb8fc55.toInt(),density*5)
+        poly(line,0xffff6737.toInt(),density*5)
         pen.style=Paint.Style.FILL
         pen.color=0xff061015.toInt()
         val x=cx.toFloat();val y=cy.toFloat()
