@@ -6,14 +6,12 @@ import kotlin.math.*
 class Scene(private val route:Route,private val density:Float) {
     private val path=Path()
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {strokeJoin=Paint.Join.ROUND;strokeCap=Paint.Cap.ROUND}
-    private var marker:Pair<Int,Bitmap>?=null
-    fun render(width:Int,height:Int,d:Double,mode:Int):Bitmap {
+    fun render(width:Int,height:Int,d:Double):Bitmap {
         val map=Maps.atlas
         val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565)
         val c=Canvas(bitmap)
         c.drawColor(0xff121f28.toInt())
         val origin=route.geo(d)
-        val tilt=false
         val a=route.point(d-8)
         val b=route.point(d+22)
         val angle=atan2(b.x-a.x,a.y-b.y)
@@ -24,8 +22,8 @@ class Scene(private val route:Route,private val density:Float) {
         val cy=height*0.71
         fun project(p:Point,z:Double=0.0):Point {
             val f=p.x*sin-p.y*cos
-            val zoom=scale/(if(tilt)max(0.55,1+f/900) else 1.0)
-            return Point(cx+(p.x*cos+p.y*sin)*zoom,cy-(f*(if(tilt)0.78 else 1.0)+z*0.7)*zoom)
+            val zoom=scale
+            return Point(cx+(p.x*cos+p.y*sin)*zoom,cy-(f+z*0.7)*zoom)
         }
         fun poly(ps:List<Point>,color:Int,stroke:Float=0f) {
             path.rewind()
@@ -57,26 +55,7 @@ class Scene(private val route:Route,private val density:Float) {
             return true
         }
         if(map!=null){
-            if(tilt) {
-                // Coarse elevation mesh for relief only. Keep the guidance overlay legible.
-                val h=Array(17){i->DoubleArray(17){j->map.elevation(Point((i-8)*110.0,(j-8)*110.0).geo(origin)) ?: 0.0}}
-                fun corner(i:Int,j:Int)=project(Point((i-8)*110.0,(j-8)*110.0),(h[i][j]-h[8][8]).coerceIn(-120.0,120.0)*0.35)
-                for(i in 0..15)for(j in 0..15){
-                    val shade=((h[i][j]-h[i+1][j+1])*0.24).toInt().coerceIn(-11,23)
-                    poly(listOf(corner(i,j),corner(i+1,j),corner(i+1,j+1),corner(i,j+1)),Color.rgb(19+shade,39+shade,44+shade))
-                }
-            }
             val cells=origin.tiles(770.0).map {map.cell(it,true)}
-            if(tilt)for(cell in cells)for(roof in cell.buildings) {
-                val p=roof.corners.first().relativeTo(origin)
-                if(abs(p.x)>450 || abs(p.y)>450)continue
-                val base=roof.corners.map {it.relativeTo(origin)}
-                val level=if(roof.height==0)5 else roof.height
-                val top=base.map {project(it,level.toDouble())}
-                val bottom=base.map {project(it)}
-                for(i in 1..top.lastIndex)poly(listOf(bottom[i-1],bottom[i],top[i],top[i-1]),0xff2d424b.toInt())
-                poly(top,0xff40565e.toInt())
-            }
             val names=mutableSetOf<String>()
             val labels=ArrayList<Pair<String,Point>>()
             for(cell in cells)for(r in cell.roads) {

@@ -55,7 +55,6 @@ jobs:
           unzip -p "$apk" assets/nz.zip | sha256sum
       - name: Exercise the packaged APK on an Android 15 emulator
         id: ride_check
-        if: ${{ !cancelled() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != '' }}
         timeout-minutes: 9
         run: |
           set -euo pipefail
@@ -88,7 +87,8 @@ jobs:
           adb -e shell settings put global window_animation_scale 0
           adb -e shell settings put global transition_animation_scale 0
           adb -e shell settings put global animator_duration_scale 0
-          python3 tools/check_ride.py || { adb -e logcat -d -s AndroidRuntime:E | tail -80; exit 1; }
+          command -v convert || (sudo apt-get update -qq && sudo apt-get install -y imagemagick)
+          python3 tools/check_ride.py || { adb -e logcat -d -s AndroidRuntime:E MotoFrame:I | tail -80; exit 1; }
       - name: Require successful emulator check
         run: test "${{ steps.ride_check.outcome }}" = success
       - name: Stage verified debug package

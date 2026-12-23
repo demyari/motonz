@@ -49,7 +49,7 @@ fun Brief.summary(offset:Double,now:Long):String=buildString {
 
 class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayout(host) {
     private val prefs=host.prefs
-    private val trace=RideView(host,ride.route).apply{overview=false;mode=prefs.getInt("mode",1)}
+    private val trace=RideView(host,ride.route).apply{mode=prefs.getInt("mode",1)}
     private val glance=GlanceControl()
     private var auto=prefs.getBoolean("auto",true)
     private var dim=false
@@ -83,7 +83,14 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
     }
     private val mode=host.type("",15,paper,true).apply {
         gravity=Gravity.CENTER;background=host.surface(panel,15)
-        tap { trace.mode=if(trace.mode==0)prefs.getInt("mode",1).coerceIn(1,5) else 0; updateButtons() }
+        tap {
+            when {
+                trace.mode==0->{trace.mode=prefs.getInt("mode",1).coerceIn(1,5);trace.high=false}
+                !trace.high->trace.high=true
+                else->trace.mode=0
+            }
+            updateButtons()
+        }
     }
     private val ending=host.type("End ride",15,orange,true).apply {
         gravity=Gravity.CENTER;background=host.surface(panel,15);tap(end)
@@ -91,7 +98,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
     private fun updateButtons() {
         dimButton.text=if(auto)"Auto dim" else "Stay lit"
         dimButton.setTextColor(if(auto)orange else frost)
-        mode.text=if(trace.mode==0)"3D view" else "2D view"
+        mode.text=if(trace.mode==0)"Chase" else if(trace.high)"2D view" else "Aerial"
     }
     private val header=host.stack().apply {
         put(host.stack(true).apply {
@@ -172,8 +179,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
             map.alpha=if(dim).32f else 1f
         }
         updateButtons()
-        trace.position=if(live)s.distance else null
-        trace.overview=!live
+        trace.live(if(live)s.distance else null,s.speed)
         heading.text=when {
             !live -> "GUIDANCE PAUSED"
             s.left<=8 -> "DESTINATION"

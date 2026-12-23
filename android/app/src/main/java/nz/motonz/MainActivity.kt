@@ -329,63 +329,112 @@ class MainActivity : Activity(), LocationListener {
 
     // A preview never starts RideService, writes a recovery point or consumes a simulated GPS fix.
     private fun preview(route:Route,at:Double) {
-        val panel=column().apply {setPadding(dp(14),dp(25),dp(14),dp(24));setBackgroundColor(dark)}
+        val panel=column().apply { setBackgroundColor(dark) }
         val dialog=Dialog(this,android.R.style.Theme_Material_NoActionBar)
+        val clock=Playback(route,at)
+        val view=RideView(this,route).apply { mode=prefs.getInt("mode",1) }
         val bar=stack(true)
-        bar.put(type("SIMULATION",13,lime,true).apply{letterSpacing=.14f},0,-2,1f)
-        bar.put(dot("close","Close preview",0xff263744.toInt(),paper){dialog.dismiss()},42,42)
+        val title=type("SIMULATION",13,lime,true).apply{letterSpacing=.12f}
+        bar.put(title,0,-2,1f)
+        val pace=type("1×",16,paper,true).apply{
+            gravity=Gravity.CENTER;background=surface(0xff243947.toInt())
+            tap {
+                clock.rate=when(clock.rate){1.0->2.0;2.0->.5;else->1.0}
+                text=when(clock.rate){1.0->"1×";2.0->"2×";else->"½×"}
+            }
+        }
+        bar.put(pace,47,42)
+        val cam=type("Chase",14,paper,true).apply{
+            gravity=Gravity.CENTER;background=surface(0xff243947.toInt())
+            tap {view.high=!view.high;text=if(view.high)"Aerial" else "Chase"}
+        }
+        bar.put(cam,77,42,left=8)
+        bar.put(dot("close","Close preview",0xff263744.toInt(),paper){dialog.dismiss()},42,42,left=9)
         panel.put(bar)
-        val view=RideView(this,route).apply { overview=false; mode=prefs.getInt("mode",1) }
-        val caption=label("",16).apply {maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END}
-        val slider=SeekBar(this).apply { max=10000
+        val caption=type("",18,paper,true).apply {maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.CENTER_VERTICAL}
+        val stats=type("",14,muted,true).clipText()
+        val slider=SeekBar(this).apply { max=100000
             thumbTintList=android.content.res.ColorStateList.valueOf(lime)
             progressTintList=android.content.res.ColorStateList.valueOf(lime)
         }
         var playing=false
-        var d=at
-        fun show(m:Double){
-            d=m.coerceIn(0.0,route.length)
-            view.position=d
-            val cue=route.next(d)
-            caption.text="${format(d)}  /  ${format(route.length)}\n"+(if(route.track)"Follow track" else "${format(cue.at-d)} · ${cue.text}")
-            slider.progress=(10000*d/route.length).roundToInt()
-        }
+        var last=0L
+        var changed=0L
         val play=button("Play",true){}
-        val cycle=button("View") {view.mode=(view.mode+1)%modes.size;message(modes[view.mode])}
-        val tick=object:Runnable {
-            override fun run(){
-                if(!playing || !active){playing=false;play.text="Play";return}
-                show(d+12)
-                if(d>=route.length){playing=false;play.text="Replay"} else handler.postDelayed(this,450)
+        val cycle=button("Bike"){}
+        fun show(jump:Boolean=false,update:Boolean=true) {
+            val d=clock.distance
+            view.simulate(d,if(playing)clock.speed else 0.0,playing,jump)
+            if(!update)return
+            val cue=route.next(d)
+            val speed=if(playing)"${(clock.speed*3.6).roundToInt()} km/h" else if(view.mode==0)"2D" else modes[view.mode].substringAfter("· ")
+            stats.text="$speed    ·    ${format(d)}  /  ${format(route.length)}"
+            caption.text=if(route.track)"Follow track" else "${format(cue.at-d)} · ${cue.text}"
+            if(!slider.isPressed)slider.progress=(100000*d/route.length).roundToInt()
+            cam.visibility=if(view.mode==0)View.GONE else View.VISIBLE
+            cycle.text=if(view.mode==0)"3D bike" else "Bike"
+        }
+        val ch=Choreographer.getInstance()
+        val tick=object:Choreographer.FrameCallback {
+            override fun doFrame(nanos:Long) {
+                if(!playing || !active || !dialog.isShowing) {
+                    playing=false;play.text="Play";show();return
+                }
+                if(last>0)clock.advance((nanos-last)*1e-9)
+                last=nanos
+                if(clock.distance>=route.length){
+                    playing=false;play.text="Replay";show();return
+                }
+                val update=nanos-changed>110000000L
+                show(update=update)
+                if(update)changed=nanos
+                ch.postFrameCallback(this)
             }
         }
+        fun seek(m:Double) {
+            clock.distance=m.coerceIn(.0,route.length)
+            last=0L
+            show(jump=true)
+        }
         play.setOnClickListener {
-            handler.removeCallbacks(tick)
+            ch.removeFrameCallback(tick)
             playing=!playing
             play.text=if(playing)"Pause" else "Play"
-            if(playing){if(d>=route.length)show(0.0);handler.post(tick)}
+            if(playing) {
+                if(clock.distance>=route.length)seek(.0)
+                if(clock.speed<=0.0)clock.speed=5.0
+                last=0;ch.postFrameCallback(tick)
+            } else show()
         }
+        cycle.setOnClickListener{
+            AlertDialog.Builder(this).setTitle("Preview bike").setSingleChoiceItems(modes,view.mode){d,n->
+                view.mode=n;d.dismiss();show()
+            }.show()
+        }
+        var resume=false
         slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-            override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){if(user)show(route.length*p/10000)}
-            override fun onStartTrackingTouch(bar:SeekBar){}
-            override fun onStopTrackingTouch(bar:SeekBar){}
+            override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){if(user)seek(route.length*p/100000)}
+            override fun onStartTrackingTouch(bar:SeekBar){resume=playing;playing=false;ch.removeFrameCallback(tick)}
+            override fun onStopTrackingTouch(bar:SeekBar){if(resume){playing=true;last=0;ch.postFrameCallback(tick)}}
         })
-        panel.add(view,0,1f)
-        panel.add(caption)
-        panel.add(slider,dp(42))
+        panel.put(view,-1,0,1f,top=10)
+        panel.put(stats,top=10)
+        panel.put(caption,h=54)
+        panel.put(slider,h=36)
         panel.put(stack(true).apply{
             put(play,0,53,1f)
-            put(button("Next turn"){show(route.cues.firstOrNull { it.at>d+25 }?.let{it.at-20} ?: route.length)},0,53,1.4f,left=7)
+            put(button("Next turn"){seek(route.cues.firstOrNull { it.at>clock.distance+26 }?.let{it.at-24} ?: route.length)},0,53,1.4f,left=7)
             put(cycle,0,53,1f,left=7)
-        },top=7)
-        show(d)
+        },top=5)
+        show(jump=true)
         dialog.setContentView(panel)
         panel.setOnApplyWindowInsetsListener{v,i->
-            v.setPadding(dp(14)+i.systemWindowInsetLeft,dp(10)+i.systemWindowInsetTop,dp(14)+i.systemWindowInsetRight,dp(14)+i.systemWindowInsetBottom);i
+            v.setPadding(dp(10)+i.systemWindowInsetLeft,dp(8)+i.systemWindowInsetTop,dp(10)+i.systemWindowInsetRight,dp(10)+i.systemWindowInsetBottom);i
         }
-        dialog.setOnDismissListener{playing=false;handler.removeCallbacks(tick)}
+        dialog.setOnDismissListener{playing=false;ch.removeFrameCallback(tick)}
         dialog.show()
         dialog.window?.setLayout(-1,-1)
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     fun overview(ride: Ride, saved: Boolean, resume: Double?, initialKm:Int?=null, sample:Boolean=false) {

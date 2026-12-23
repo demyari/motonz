@@ -2,106 +2,286 @@ package nz.motonz
 
 import android.content.Context
 import android.graphics.*
-import android.view.View
+import android.opengl.EGL14.*
+import android.opengl.GLES20
+import android.os.*
+import android.util.Log
+import android.view.*
+import android.widget.FrameLayout
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.*
 
-class RideView(context: Context, private val route: Route) : View(context) {
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+private class GraphicsSession(val surface:SurfaceTexture) {
+    private val display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
+    private var context=EGL_NO_CONTEXT
+    private var window=EGL_NO_SURFACE
+    fun start() {
+        check(display!=EGL_NO_DISPLAY && eglInitialize(display,null,0,null,0))
+        val configs=arrayOfNulls<android.opengl.EGLConfig>(1)
+        val found=IntArray(1)
+        fun choose(depth:Int)=eglChooseConfig(display,intArrayOf(EGL_SURFACE_TYPE,EGL_WINDOW_BIT,
+            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,
+            EGL_DEPTH_SIZE,depth,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_NONE),
+            0,configs,0,1,found,0) && found[0]>0
+        check(choose(24) || choose(16))
+        context=eglCreateContext(display,configs[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE),0)
+        check(context!=EGL_NO_CONTEXT)
+        window=eglCreateWindowSurface(display,configs[0],surface,intArrayOf(EGL_NONE),0)
+        check(window!=EGL_NO_SURFACE && eglMakeCurrent(display,window,window,context))
+        eglSwapInterval(display,1)
     }
-    private val path = Path()
-    private val density = resources.displayMetrics.density
-    private val lime = Color.rgb(184,252,85)
-    var position: Double? = null
-        set(value) { if(field!=value){field = value; redraw()} }
-    var overview = true
-        set(value) { if(field!=value){field = value; redraw()} }
-    var mode=1
-        set(value) { field=value; frame=null; redraw() }
-    private val scene=Scene(route,density)
-    private var frame:Bitmap?=null
-    private var serial=0
-    private var busy=false
-    private var drawnAt=-100.0
-    companion object { private val thread=java.util.concurrent.Executors.newSingleThreadExecutor() }
-    override fun onSizeChanged(w:Int,h:Int,ow:Int,oh:Int){ frame=null;redraw() }
-    override fun onVisibilityChanged(changedView:View,visibility:Int) {
-        super.onVisibilityChanged(changedView,visibility)
-        if(isAttachedToWindow)redraw()
+    fun show()=check(eglSwapBuffers(display,window))
+    fun release() {
+        eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+        if(window!=EGL_NO_SURFACE)eglDestroySurface(display,window)
+        if(context!=EGL_NO_CONTEXT)eglDestroyContext(display,context)
+        eglReleaseThread();eglTerminate(display)
     }
-    override fun onAttachedToWindow(){ super.onAttachedToWindow();redraw() }
-    override fun onDetachedFromWindow(){serial++;frame=null;super.onDetachedFromWindow()}
-    private fun redraw(){
-        invalidate()
-        val d=position
-        if(d==null || overview || !isShown || width==0 || height==0){serial++;frame=null;return}
-        if(frame!=null && abs(d-drawnAt)<3)return
-        serial++
-        if(busy)return
-        val ticket=serial
-        busy=true
-        val w=width;val h=height;val m=mode
-        thread.execute {
-            val result=runCatching { scene.render(w,h,d,m) }.getOrNull()
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                busy=false
-                if(ticket==serial && isAttachedToWindow){frame=result;drawnAt=d;invalidate()}
-                else if(isAttachedToWindow)redraw()
+}
+
+private class FrameStats {
+    private var previous=0L
+    private var first=0L
+    private val intervals=LongArray(480)
+    private var count=0
+    private var changes=0
+    private var last=0.0
+    private var bank=0.0
+    private var steering=0.0
+    fun present(m:FollowMotion,sim:Boolean) {
+        val now=System.nanoTime()
+        if(previous==0L || now-previous>1000000000L) {
+            first=now;count=0;changes=0;bank=.0;steering=.0
+        } else {
+            intervals[count++]=(now-previous)/1000
+            if(abs(m.distance-last)>.0001)changes++
+            bank=max(bank,abs(m.lean))
+            steering=max(steering,abs(m.steering))
+        }
+        last=m.distance;previous=now
+        if(count==intervals.size || now-first>=3000000000L) {
+            val times=intervals.copyOf(count).sortedArray()
+            val fps=count*1e9/(now-first)
+            Log.i("MotoFrame","sim=$sim fps10=${(fps*10).roundToInt()} frames=$count moved=$changes medianUs=${times[count/2]} p95Us=${times[(count-1)*95/100]} bankDeg=${Math.toDegrees(bank).roundToInt()} steerDeg=${Math.toDegrees(steering).roundToInt()}")
+            first=now;count=0;changes=0;bank=.0;steering=.0
+        }
+    }
+}
+
+// Owns all GPU resources on one thread. At most one outstanding frame.
+private class RenderLoop(val route:Route,surface:SurfaceTexture,val report:(Layer)->Unit,val fail:()->Unit) {
+    private val thread=HandlerThread("MotoNZ GL").apply{start()}
+    private val queue=Handler(thread.looper)
+    private val session=GraphicsSession(surface)
+    private val pending=AtomicBoolean(false)
+    @Volatile private var stopped=false
+    private var gl:RoadGL?=null
+    private val stats=FrameStats()
+    private var checked=false
+    fun frame(s:Shot,w:Int,h:Int) {
+        if(stopped || !pending.compareAndSet(false,true))return
+        queue.post{
+            try {
+                if(stopped)return@post
+                val r=gl ?: run {
+                    session.start()
+                    Log.i("MotoFrame","Renderer "+GLES20.glGetString(GLES20.GL_RENDERER))
+                    RoadGL(route,report).also{gl=it}
+                }
+                if(r.draw(s,w,h,System.nanoTime()/1e9)) {
+                    if(!checked){
+                        check(GLES20.glGetError()==GLES20.GL_NO_ERROR)
+                        checked=true
+                    }
+                    session.show()
+                    stats.present(r.motion,s.simulation)
+                }
+            } catch(e:Exception){
+                if(!stopped) {
+                    stopped=true
+                    Log.e("MotoFrame","Switching to the 2D map",e)
+                    fail()
+                }
+            } finally { pending.set(false) }
+        }
+    }
+    fun stop() {
+        stopped=true
+        queue.post {
+            try {gl?.close()}finally{
+                session.release()
+                session.surface.release()
+                thread.quitSafely()
             }
         }
     }
-    private val west = route.points.minOf { it.x }
-    private val east = route.points.maxOf { it.x }
-    private val north = route.points.minOf { it.y }
-    private val south = route.points.maxOf { it.y }
+}
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Color.rgb(16,31,38))
-        if(!overview)frame?.let {canvas.drawBitmap(it,0f,0f,pen);return}
-        val d = position ?: 0.0
-        val rider = route.point(d)
-        val centre = if (overview) Point((west+east)/2, (north+south)/2) else rider
-        val scale = if (overview) min(width/(east-west+1),height/(south-north+1))*0.82
-            else min(width,height)/650.0
-        fun x(p: Point) = (width/2 + (p.x-centre.x)*scale).toFloat()
-        fun y(p: Point) = (height/2 + (p.y-centre.y)*scale).toFloat()
-        pen.style = Paint.Style.STROKE
-        pen.color = Color.rgb(29,48,56)
-        pen.strokeWidth = density
-        val cell = 42*density
-        for (i in 1..(width/cell).toInt()) canvas.drawLine(cell*i,0f,cell*i,height.toFloat(),pen)
-        for (i in 1..(height/cell).toInt()) canvas.drawLine(0f,cell*i,width.toFloat(),cell*i,pen)
-        path.rewind()
-        val from = if (overview) 0 else max(0,route.metres.binarySearch(d-2000).let { if(it<0) -it-2 else it })
-        for (i in from..route.points.lastIndex) {
-            val p = route.points[i]
-            if (i == from) path.moveTo(x(p),y(p)) else path.lineTo(x(p),y(p))
-            if (!overview && route.metres[i] > d+3000) break
+private class Legend(ctx:Context):View(ctx) {
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sc=resources.displayMetrics.density
+    var layer:Layer?=null
+    private val path=Path()
+    override fun onDraw(c:Canvas) {
+        val frame=layer ?: return
+        p.typeface=Typeface.DEFAULT_BOLD
+        p.textAlign=Paint.Align.CENTER
+        p.textSize=11f*sc
+        for(tag in frame.names) {
+            val x=tag.x*width;val y=tag.y*height
+            val half=p.measureText(tag.text)/2+6*sc
+            if(x<half || x+half>width || (y<58*sc && x+half>width-55*sc))continue
+            p.color=0xb8172936.toInt()
+            c.drawRoundRect(x-half,y-13*sc,x+half,y+5*sc,5*sc,5*sc,p)
+            p.color=0xfff2f7ff.toInt()
+            c.drawText(tag.text,x,y,p)
         }
-        pen.color = Color.rgb(52,87,88)
-        pen.strokeWidth = density*11
-        canvas.drawPath(path,pen)
-        pen.color = lime
-        pen.strokeWidth = density*5
-        canvas.drawPath(path,pen)
-        pen.style = Paint.Style.FILL
-        pen.color = Color.WHITE
-        val end = route.points.last()
-        canvas.drawCircle(x(end),y(end),7*density,pen)
-        if (position != null || overview) {
-            canvas.drawCircle(x(rider),y(rider),10*density,pen)
-            pen.color = Color.rgb(10,18,24)
-            canvas.drawCircle(x(rider),y(rider),6*density,pen)
-        }
-        if(overview)for(s in route.stages.dropLast(1)){
-            val p=route.point(s.end)
-            pen.color=if(s.stop.grade==0)Color.WHITE else Color.rgb(254,180,67)
-            canvas.drawCircle(x(p),y(p),5*density,pen)
-        }
-        pen.color = Color.LTGRAY
-        pen.textSize = density*12
-        canvas.drawText("N ↑",14*density,24*density,pen)
-        canvas.drawText("© OpenStreetMap contributors  ·  Valhalla",12*density,height-10*density,pen)
+        c.save()
+        c.translate(width-27*sc,27*sc)
+        c.scale(sc,sc)
+        p.color=0xde162531.toInt()
+        c.drawCircle(0f,0f,18f,p)
+        c.rotate(-frame.degrees)
+        path.rewind();path.moveTo(0f,-13f);path.lineTo(-5f,1.5f);path.lineTo(5f,1.5f);path.close()
+        p.color=0xffff7542.toInt();c.drawPath(path,p)
+        c.rotate(180f);p.color=Color.WHITE;c.drawPath(path,p)
+        c.restore()
+        p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.LEFT;p.textSize=10*sc
+        p.color=0xbf0e1a23.toInt();c.drawRect(0f,height-18*sc,width.toFloat(),height.toFloat(),p)
+        p.color=Color.WHITE
+        c.drawText("© OpenStreetMap contributors  ·  Mapzen",8*sc,height-5*sc,p)
     }
+}
+
+class RideView(context:Context,private val route:Route):FrameLayout(context),TextureView.SurfaceTextureListener {
+    private val flat=FlatMap(context,route)
+    private val surface=TextureView(context)
+    private val legend=Legend(context)
+    private var loop:RenderLoop?=null
+    private var failed=false
+    private var active=false
+    private var until=0L
+    private var playing=false
+    private var last2d=0L
+    private var shot=Shot(.0,null,false,.0,1,false,.0,1.0,0,0)
+    private var paused=true
+    private var ready=false
+    private var attached=false
+    var mode=1
+        set(value) {
+            field=value.coerceIn(0,5)
+            shot=shot.copy(mode=max(field,1));sync()
+        }
+    var high=false
+        set(value) {field=value;shot=shot.copy(high=value,orbit=.0,zoom=1.0);wake()}
+    val orbiting get()=abs(shot.orbit)>.01 || abs(shot.zoom-1)>.01
+    fun recenter(){ high=high }
+    init {
+        setBackgroundColor(0xff182c36.toInt())
+        addView(flat,-1,-1)
+        addView(surface,-1,-1)
+        addView(legend,-1,-1)
+        surface.surfaceTextureListener=this
+        surface.alpha=0f
+        legend.visibility=GONE
+    }
+    fun live(d:Double?,kph:Int?) {
+        val lost=d==null
+        if(!lost && (paused || d!=shot.d || kph!=shot.kph)) {
+            shot=shot.copy(d=d!!,kph=kph,serial=shot.serial+1,seek=shot.seek+if(paused)1 else 0)
+        }
+        paused=lost
+        sync()
+    }
+    fun simulate(d:Double,velocity:Double,run:Boolean,jump:Boolean) {
+        playing=run
+        paused=false
+        shot=shot.copy(d=d,simulation=true,velocity=velocity,seek=shot.seek+if(jump)1 else 0)
+        if(jump || !ready || mode==0 || failed || !run)sync() else wake()
+    }
+    private fun sync() {
+        val useGL=mode>0 && !failed && !paused
+        if(paused)ready=false
+        flat.visibility=if(useGL && ready)GONE else VISIBLE
+        if(flat.visibility==VISIBLE && (!playing || SystemClock.uptimeMillis()-last2d>95)) {
+            flat.overview=paused
+            flat.position=if(paused)null else shot.d
+            last2d=SystemClock.uptimeMillis()
+        }
+        surface.alpha=if(useGL && ready)1f else 0f
+        legend.visibility=if(useGL && ready)VISIBLE else GONE
+        if(useGL)wake()
+    }
+    private val vsync=object:Choreographer.FrameCallback {
+        override fun doFrame(nanos:Long) {
+            if(!attached || !isShown || windowVisibility!=VISIBLE || paused || failed || mode==0 || loop==null){
+                active=false;return
+            }
+            if(width>0 && height>0)loop?.frame(shot,width,height)
+            if(playing || SystemClock.uptimeMillis()<until)Choreographer.getInstance().postFrameCallback(this)
+            else active=false
+        }
+    }
+    private fun wake(){
+        until=SystemClock.uptimeMillis()+2300
+        if(!active && attached && loop!=null && !paused && !failed && mode>0) {
+            active=true
+            Choreographer.getInstance().postFrameCallback(vsync)
+        }
+    }
+    override fun onAttachedToWindow(){super.onAttachedToWindow();attached=true;wake()}
+    override fun onDetachedFromWindow(){
+        attached=false
+        if(active)Choreographer.getInstance().removeFrameCallback(vsync)
+        active=false
+        super.onDetachedFromWindow()
+    }
+    override fun onWindowVisibilityChanged(visibility:Int){
+        super.onWindowVisibilityChanged(visibility)
+        if(attached && visibility==VISIBLE)wake()
+    }
+    override fun onSurfaceTextureAvailable(st:SurfaceTexture,w:Int,h:Int) {
+        ready=false
+        loop=RenderLoop(route,st,{layer->post {
+            if(surface.surfaceTexture===st && attached && !paused && mode>0) {
+                legend.layer=layer;legend.invalidate()
+                if(!ready){ready=true;sync()}
+            }
+        }},{post {
+            if(surface.surfaceTexture===st){failed=true;sync()
+                android.widget.Toast.makeText(context,"3D unavailable · Using 2D map",android.widget.Toast.LENGTH_SHORT).show()}
+        }})
+        sync()
+    }
+    override fun onSurfaceTextureSizeChanged(st:SurfaceTexture,w:Int,h:Int){wake()}
+    override fun onSurfaceTextureUpdated(st:SurfaceTexture){}
+    override fun onSurfaceTextureDestroyed(st:SurfaceTexture):Boolean{
+        val old=loop ?: return true
+        loop=null;ready=false;surface.alpha=0f
+        old.stop()
+        return false
+    }
+    private var x0=0f
+    private var y0=0f
+    private var orbit0=.0
+    private val pinch=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+        override fun onScale(detector:ScaleGestureDetector):Boolean {
+            shot=shot.copy(zoom=(shot.zoom/detector.scaleFactor).coerceIn(.56,2.25));wake()
+            return true
+        }
+    })
+    override fun onTouchEvent(e:MotionEvent):Boolean {
+        if(!shot.simulation || mode==0)return super.onTouchEvent(e)
+        pinch.onTouchEvent(e)
+        when(e.actionMasked) {
+            MotionEvent.ACTION_DOWN->{x0=e.x;y0=e.y;orbit0=shot.orbit}
+            MotionEvent.ACTION_MOVE->if(e.pointerCount==1 && !pinch.isInProgress){
+                shot=shot.copy(orbit=orbit0+(e.x-x0)*PI*2/width);wake()
+            }
+            MotionEvent.ACTION_POINTER_UP->{x0=e.getX(if(e.actionIndex==0)1 else 0);orbit0=shot.orbit}
+            MotionEvent.ACTION_UP->if(hypot(e.x-x0,e.y-y0)<context.u(5)){performClick()}
+        }
+        return true
+    }
+    override fun performClick():Boolean {super.performClick();recenter();return true}
 }
