@@ -1,0 +1,29 @@
+name: Publish verified MotoNZ 0.3.1 GPS update
+on:
+  push:
+    branches: [android-delivery-0.3.1]
+permissions:
+  contents: write
+jobs:
+  prerelease:
+    if: github.repository == 'demyari/motonz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restore the unchanged NZ map and verify the signed package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download android-v0.3.0 --repo "$GITHUB_REPOSITORY" -p MotoNZ-0.3.0.apk
+          echo '2c0cf9f4d1793565ea9f702f65398e2b9364c260a8ae8d4100682557631c18c7  MotoNZ-0.3.0.apk' | sha256sum --check
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/git/blobs/6393e5052f93e9fe40f5df50a970c2ae0a70997d" > update.bin
+          test "$(git hash-object update.bin)" = '6393e5052f93e9fe40f5df50a970c2ae0a70997d'
+          { head -c 901928 update.bin; unzip -p MotoNZ-0.3.0.apk assets/nz.zip; tail -c +901929 update.bin; } > MotoNZ-0.3.1.apk
+          echo '33fa0225a09a33ce3c6edb4b6230fe1935369d34203c5e54b91af9fd97681211  MotoNZ-0.3.1.apk' | sha256sum --check
+          gh release create android-v0.3.1 MotoNZ-0.3.1.apk --repo "$GITHUB_REPOSITORY" \
+            --target 88b3e2e395bf71e518110f3691d8559f0c3fd7d1 --prerelease \
+            --title 'MotoNZ 0.3.1 for Android · GPS permissions' \
+            --notes 'Install MotoNZ-0.3.1.apk over 0.3.0. Choose Precise and While using the app when prompted. Tap the GPS status on the map to retry or open settings. Android 8+ debug-signed build for stationary testing. Do not rely on this build for riding. Map data © OpenStreetMap contributors (ODbL 1.0), terrain from Mapzen. [Instructions and credits](https://github.com/demyari/motonz/blob/88b3e2e395bf71e518110f3691d8559f0c3fd7d1/android/README.md).'
+          gh release view android-v0.3.1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name, .size, .digest, .url]'
