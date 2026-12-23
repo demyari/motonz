@@ -48,12 +48,12 @@ object Routing {
 
 fun reliable(ageMs: Long, accuracy: Float) = ageMs in 0..6000 && accuracy in 0f..25f
 
-class Progress(val route: Route) {
-    var distance = 0.0
+class Progress(val route: Route, initial: Double = 0.0) {
+    var distance = initial.coerceIn(0.0, route.length)
         private set
     private var lastFix = 0L
     private var pending: Double? = null
-    private var active = route.cues.first()
+    private var active = route.next(distance)
 
     // Keep a cue through the junction until two successive fixes confirm passage.
     fun update(point: Point, time: Long): Cue? {

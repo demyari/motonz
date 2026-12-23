@@ -13,7 +13,7 @@ data class Geo(val lat: Double, val lon: Double) {
     }
 }
 
-class Route(val origin: Geo, val end: Geo, val points: List<Point>, val metres: DoubleArray, val cues: List<Cue>) {
+class Route(val source: String, val origin: Geo, val end: Geo, val points: List<Point>, val metres: DoubleArray, val cues: List<Cue>) {
     val length = metres.last()
     fun next(distance: Double): Cue = cues.firstOrNull { distance <= it.at } ?: cues.last()
 
@@ -103,7 +103,7 @@ class Route(val origin: Geo, val end: Geo, val points: List<Point>, val metres: 
             }
             require(m.last() > 0 && cues.lastOrNull()?.at == m.last())
             require(cues.zipWithNext().all { (a,b) -> a.at <= b.at })
-            return Route(requireNotNull(origin), Geo(lat/1e6, lon/1e6), points, m, cues)
+            return Route(json, requireNotNull(origin), Geo(lat/1e6, lon/1e6), points, m, cues)
         }
     }
 }

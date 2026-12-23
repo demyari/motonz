@@ -2,6 +2,8 @@ package nz.motonz
 
 import android.Manifest
 import android.app.*
+import android.content.Intent
+import java.io.File
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -21,6 +23,11 @@ class MainActivity : Activity(), LocationListener {
     private val dark = Color.rgb(10,18,24)
     private val muted = Color.rgb(175,197,202)
     private val io = Executors.newSingleThreadExecutor()
+    private val store by lazy { RideStore(File(filesDir,"rides")) }
+    private var currentRide: Ride? = null
+    private var export: Ride? = null
+    private var savedAt = 0L
+    private var recoveryWarning = false
     private val gps by lazy { getSystemService(LocationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var root: LinearLayout
@@ -93,6 +100,7 @@ class MainActivity : Activity(), LocationListener {
     private fun plan() {
         generation++
         riding = null
+        currentRide = null
         spoken = ""
         speech?.stop()
         root.keepScreenOn = false
@@ -129,6 +137,8 @@ class MainActivity : Activity(), LocationListener {
             if (!tracking) enableGps() else search()
         }
         box.add(action)
+        box.add(button("Saved routes & recovery") { savedRoutes() })
+        box.add(label("Rides you start are saved privately on this phone. Delete them in Saved routes.",14,muted))
         box.add(label("Search uses Android’s geocoder. Routing sends your start and destination to the public Valhalla server. Road preferences depend on map coverage.",14,muted))
         box.add(label("Early build  •  Foreground only. Use for stationary testing.\n© OpenStreetMap contributors",14,muted))
     }
@@ -186,7 +196,9 @@ class MainActivity : Activity(), LocationListener {
         if (riding != null) guide(location)
     }
 
-    private fun <T> runRequest(task: () -> T, done: (T) -> Unit) {
+    private fun <T> runRequest(task: () -> T,
+        failure: String = "Couldn’t find a usable route. Check the destination, GPS and connection.",
+        done: (T) -> Unit) {
         val request = ++generation
         action.isEnabled = false
         action.text = "Working…"
@@ -195,9 +207,9 @@ class MainActivity : Activity(), LocationListener {
             runOnUiThread {
                 if (request == generation && active && !isFinishing) {
                     action.isEnabled = true
-                    action.text = "Find route"
+                    action.text = if (tracking) "Find route" else "Use GPS"
                     result.onSuccess(done).onFailure {
-                        message("Couldn’t find a usable route. Check the destination, GPS and connection.")
+                        message(failure)
                     }
                 }
             }
@@ -236,24 +248,106 @@ class MainActivity : Activity(), LocationListener {
         val from = fix?.takeIf { it.fresh() }?.geo() ?: return message("GPS lost. Try again.")
         options = prefs
         runRequest({ Routing.fetch(from,target,prefs) }) { route ->
-            val panel = column()
-            panel.add(label(name,18))
-            panel.add(label(format(route.length),26,lime))
-            panel.add(RideView(this,route),dp(230))
-            AlertDialog.Builder(this).setTitle("Route overview").setView(ScrollView(this).apply { addView(panel) })
-                .setNegativeButton("Cancel",null).setPositiveButton("Start") { _,_ ->
-                    val start = fix?.takeIf { it.fresh() }
-                    if (start == null || route.match(start.geo().relativeTo(route.origin),0.0,100.0) == null)
-                        message("Starting position changed. Find a fresh route.")
-                    else startRide(route,start)
-                }.show()
+            overview(Ride(name,route),false,null)
         }
     }
+
+    private fun savedRoutes() {
+        runRequest({ store.list() to runCatching { store.current() }.getOrNull() },
+            "Couldn’t read saved routes.") { (routes,last) ->
+            if (routes.isEmpty()) return@runRequest message("No saved routes yet.")
+            val names = routes.map { if (it.id == last?.id) "Resume · " + it.title else it.title }
+            AlertDialog.Builder(this).setTitle("Saved routes").setItems(names.toTypedArray()) { _, i ->
+                val item = routes[i]
+                if (!item.valid) confirmDelete(item.id)
+                else runRequest({ store.load(item.id) },"Route unavailable. Check saved routes.") { ride ->
+                    overview(ride,true,last?.takeIf { it.id == ride.id }?.distance)
+                }
+            }.show()
+        }
+    }
+
+    private fun confirmDelete(id: String) {
+        AlertDialog.Builder(this).setMessage("Delete this route and its recovery point from this phone?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete") { _,_ ->
+                runRequest({ store.delete(id) },"Couldn’t delete route.") { message("Route deleted") }
+            }.show()
+    }
+
+    private fun overview(ride: Ride, saved: Boolean, resume: Double?) {
+        val route = ride.route
+        val panel = column().apply { setPadding(dp(16),0,dp(16),dp(12)) }
+        panel.add(label(ride.title,18))
+        panel.add(label(format(route.length),26,lime))
+        panel.add(RideView(this,route).apply { position = resume },dp(200))
+        val details = if (saved) "Offline trace and ${route.cues.size} directions verified."
+            else "Save to keep the route trace and directions offline."
+        panel.add(label("$details No offline basemap or rerouting.",15,muted))
+        val dialog = AlertDialog.Builder(this).setTitle("Route overview")
+            .setView(ScrollView(this).apply { addView(panel) }).setNegativeButton("Close",null).create()
+        fun begin(offset: Double?) {
+            dialog.dismiss()
+            if (!tracking) {
+                enableGps()
+                return message("Wait for GPS, then reopen the saved route.")
+            }
+            fun position(): Double? {
+                val here = fix?.takeIf { it.fresh() } ?: return null
+                return route.match(here.geo().relativeTo(route.origin),offset ?: 0.0,
+                    if (offset == null) 100.0 else 1200.0)
+            }
+            val first = position() ?: return message("Get a fresh GPS fix near the start or saved position.")
+            runRequest({
+                if (!saved) store.save(ride)
+                store.checkpoint(ride,first)
+            },"Unable to save ride. Check storage.") {
+                val at = position()
+                val here = fix
+                if (at == null || here == null) message("GPS changed. Reopen the saved route.")
+                else startRide(ride,here,at)
+            }
+        }
+        if (resume != null) panel.add(button("Resume from " + format(resume),true) { begin(resume) })
+        panel.add(button("Start from beginning",resume == null) { begin(null) })
+        if (!saved) panel.add(button("Save offline") {
+            dialog.dismiss()
+            runRequest({ store.save(ride) },"Save failed. Check storage.") { overview(ride,true,null) }
+        })
+        panel.add(button("Export GPX track") {
+            export = ride
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/gpx+xml").putExtra(Intent.EXTRA_TITLE,"MotoNZ.gpx")
+            runCatching { startActivityForResult(intent,2) }.onFailure { export = null; message("No file picker available.") }
+        })
+        if (saved) panel.add(button("Delete route") { dialog.dismiss(); confirmDelete(ride.id) })
+        dialog.show()
+    }
+
+    @Deprecated("Android activity result")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code,result,data)
+        if (code != 2) return
+        val ride = export ?: return
+        export = null
+        val uri = data?.data ?: return
+        if (result != RESULT_OK) return
+        io.execute {
+            val ok = runCatching {
+                requireNotNull(contentResolver.openOutputStream(uri)).bufferedWriter().use { ride.writeGpx(it) }
+            }.isSuccess
+            runOnUiThread { if (!isDestroyed) message(if (ok) "GPX exported" else "GPX export failed") }
+        }
+    }
+
     private fun format(m: Double) = if (m >= 1000) String.format(Locale.US,"%.1f km",m/1000)
         else "${max(0,m.roundToInt())} m"
 
-    private fun startRide(route: Route, location: Location) {
-        riding = Progress(route)
+    private fun startRide(ride: Ride, location: Location, at: Double) {
+        val route = ride.route
+        currentRide = ride
+        savedAt = SystemClock.elapsedRealtime()
+        recoveryWarning = false
+        riding = Progress(route,at)
         root.removeAllViews()
         root.keepScreenOn = true
         trace = RideView(this,route).apply { overview = false }
@@ -273,7 +367,12 @@ class MainActivity : Activity(), LocationListener {
         mode()
         root.add(pair(glance,button("End ride") {
             AlertDialog.Builder(this).setMessage("End this ride?").setNegativeButton("Keep riding",null)
-                .setPositiveButton("End") { _,_ -> plan() }.show()
+                .setPositiveButton("End") { _,_ ->
+                    io.execute { runCatching { store.finish() }.onFailure {
+                        runOnUiThread { message("Couldn’t clear the recovery point.") }
+                    } }
+                    plan()
+                }.show()
         }))
         if (speech == null) speech = TextToSpeech(this) { result ->
             ready = result == TextToSpeech.SUCCESS && (speech?.setLanguage(Locale.forLanguageTag("en-NZ")) ?: -2) >= 0
@@ -286,6 +385,7 @@ class MainActivity : Activity(), LocationListener {
         val route = progress.route
         val cue = progress.update(location.geo().relativeTo(route.origin),location.elapsedRealtimeNanos/1000000)
             ?: return pauseGuidance("Off route · Stop to replan")
+        if (SystemClock.elapsedRealtime() - savedAt >= 20000) checkpoint()
         val left = route.length-progress.distance
         val ahead = (cue.at-progress.distance).coerceAtLeast(0.0)
         trace.position = progress.distance
@@ -305,6 +405,21 @@ class MainActivity : Activity(), LocationListener {
             spoken = key
         }
     }
+    private fun checkpoint() {
+        val ride = currentRide ?: return
+        val at = riding?.distance ?: return
+        savedAt = SystemClock.elapsedRealtime()
+        io.execute {
+            runCatching { store.checkpoint(ride,at) }.onFailure {
+                runOnUiThread {
+                    if (currentRide == ride && !recoveryWarning) {
+                        recoveryWarning = true
+                        message("Recovery point unavailable.")
+                    }
+                }
+            }
+        }
+    }
     override fun onStart() {
         super.onStart()
         active = true
@@ -312,6 +427,7 @@ class MainActivity : Activity(), LocationListener {
     }
     override fun onStop() {
         active = false
+        checkpoint()
         generation++
         action.isEnabled = true
         action.text = if (tracking) "Find route" else "Use GPS"
@@ -322,7 +438,7 @@ class MainActivity : Activity(), LocationListener {
     }
     override fun onDestroy() {
         speech?.shutdown()
-        io.shutdownNow()
+        io.shutdown()
         super.onDestroy()
     }
 }
