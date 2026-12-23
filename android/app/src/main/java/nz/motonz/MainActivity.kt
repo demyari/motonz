@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.*
 import android.os.*
-import android.speech.tts.TextToSpeech
 import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -26,8 +25,6 @@ class MainActivity : Activity(), LocationListener {
     private val store by lazy { RideStore(File(filesDir,"rides")) }
     private var currentRide: Ride? = null
     private var export: Ride? = null
-    private var savedAt = 0L
-    private var recoveryWarning = false
     private val gps by lazy { getSystemService(LocationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var root: LinearLayout
@@ -43,11 +40,6 @@ class MainActivity : Activity(), LocationListener {
     private lateinit var info: TextView
     private var fix: Location? = null
     private var tracking = false
-    private var riding: Progress? = null
-    private var speech: TextToSpeech? = null
-    private var ready = false
-    private var spoken = ""
-    private var voice = true
     private var darkMode = false
     private var destination = ""
     private var options = Options(false,false,true)
@@ -99,10 +91,7 @@ class MainActivity : Activity(), LocationListener {
 
     private fun plan() {
         generation++
-        riding = null
         currentRide = null
-        spoken = ""
-        speech?.stop()
         root.keepScreenOn = false
         root.removeAllViews()
         root.setBackgroundColor(dark)
@@ -140,7 +129,7 @@ class MainActivity : Activity(), LocationListener {
         box.add(button("Saved routes & recovery") { savedRoutes() })
         box.add(label("Rides you start are saved privately on this phone. Delete them in Saved routes.",14,muted))
         box.add(label("Search uses Android’s geocoder. Routing sends your start and destination to the public Valhalla server. Road preferences depend on map coverage.",14,muted))
-        box.add(label("Early build  •  Foreground only. Use for stationary testing.\n© OpenStreetMap contributors",14,muted))
+        box.add(label("Early build  •  GPS continues during active rides until you end the ride. Use for stationary testing.\n© OpenStreetMap contributors",14,muted))
     }
 
     private fun enableGps() {
@@ -162,6 +151,10 @@ class MainActivity : Activity(), LocationListener {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code,names,results)
+        if (code == 2) {
+            if (results.firstOrNull() != PackageManager.PERMISSION_GRANTED) message("Notifications off. End the ride inside MotoNZ.")
+            return
+        }
         if (code == 1 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) enableGps()
         else status.text = "Precise location is needed to start."
     }
@@ -171,29 +164,19 @@ class MainActivity : Activity(), LocationListener {
     private fun loseFix(message: String) {
         fix = null
         status.text = message
-        if (riding != null) pauseGuidance(message)
-    }
-    private fun pauseGuidance(message: String) {
-        trace.position = null
-        distance.text = "—"
-        instruction.text = message
-        info.text = "Guidance paused"
-        speech?.stop()
-        spoken = ""
     }
     override fun onProviderDisabled(provider: String) = loseFix("GPS disabled")
     override fun onProviderEnabled(provider: String) {}
     @Deprecated("Legacy GPS provider")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     override fun onLocationChanged(location: Location) {
-        if (!active) return
+        if (!active || !tracking || currentRide != null) return
         if (!location.fresh()) return loseFix("Waiting for accurate GPS")
         if (location.elapsedRealtimeNanos <= (fix?.elapsedRealtimeNanos ?: 0)) return
         fix = location
         handler.removeCallbacks(expire)
         handler.postDelayed(expire,6001-(SystemClock.elapsedRealtime()-location.elapsedRealtimeNanos/1000000).coerceIn(0L,6000L))
         status.text = "GPS ready   ·   ±${location.accuracy.roundToInt()} m"
-        if (riding != null) guide(location)
     }
 
     private fun <T> runRequest(task: () -> T,
@@ -248,7 +231,7 @@ class MainActivity : Activity(), LocationListener {
         val from = fix?.takeIf { it.fresh() }?.geo() ?: return message("GPS lost. Try again.")
         options = prefs
         runRequest({ Routing.fetch(from,target,prefs) }) { route ->
-            overview(Ride(name,route),false,null)
+            overview(Ride(name,route,options=prefs),false,null)
         }
     }
 
@@ -282,7 +265,19 @@ class MainActivity : Activity(), LocationListener {
         panel.add(RideView(this,route).apply { position = resume },dp(200))
         val details = if (saved) "Offline trace and ${route.cues.size} directions verified."
             else "Save to keep the route trace and directions offline."
-        panel.add(label("$details No offline basemap or rerouting.",15,muted))
+        panel.add(label("$details No offline basemap. Rerouting needs data.",15,muted))
+        val reroute = CheckBox(this).apply {
+            text = "Automatically reroute online"
+            minHeight = dp(48)
+        }
+        panel.add(reroute)
+        panel.add(label("When enabled, going off route sends your location and destination to Valhalla, including with the phone locked.",14,muted))
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            panel.add(button("Allow ride notifications") {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),2)
+            })
+        }
         val dialog = AlertDialog.Builder(this).setTitle("Route overview")
             .setView(ScrollView(this).apply { addView(panel) }).setNegativeButton("Close",null).create()
         fun begin(offset: Double?) {
@@ -304,7 +299,8 @@ class MainActivity : Activity(), LocationListener {
                 val at = position()
                 val here = fix
                 if (at == null || here == null) message("GPS changed. Reopen the saved route.")
-                else startRide(ride,here,at)
+                else if (!RideSession.begin(this,ride,at,reroute.isChecked))
+                    message("Couldn’t start background guidance.")
             }
         }
         if (resume != null) panel.add(button("Resume from " + format(resume),true) { begin(resume) })
@@ -342,12 +338,13 @@ class MainActivity : Activity(), LocationListener {
     private fun format(m: Double) = if (m >= 1000) String.format(Locale.US,"%.1f km",m/1000)
         else "${max(0,m.roundToInt())} m"
 
-    private fun startRide(ride: Ride, location: Location, at: Double) {
+    private fun showRide(ride: Ride) {
+        if (tracking) gps.removeUpdates(this)
+        tracking = false
+        fix = null
+        handler.removeCallbacks(expire)
         val route = ride.route
         currentRide = ride
-        savedAt = SystemClock.elapsedRealtime()
-        recoveryWarning = false
-        riding = Progress(route,at)
         root.removeAllViews()
         root.keepScreenOn = true
         trace = RideView(this,route).apply { overview = false }
@@ -368,66 +365,43 @@ class MainActivity : Activity(), LocationListener {
         root.add(pair(glance,button("End ride") {
             AlertDialog.Builder(this).setMessage("End this ride?").setNegativeButton("Keep riding",null)
                 .setPositiveButton("End") { _,_ ->
-                    io.execute { runCatching { store.finish() }.onFailure {
-                        runOnUiThread { message("Couldn’t clear the recovery point.") }
-                    } }
-                    plan()
+                    if (RideSession.navigator != null)
+                        startService(Intent(this,RideService::class.java).setAction(RideService.END))
                 }.show()
         }))
-        if (speech == null) speech = TextToSpeech(this) { result ->
-            ready = result == TextToSpeech.SUCCESS && (speech?.setLanguage(Locale.forLanguageTag("en-NZ")) ?: -2) >= 0
-            if (!ready) message("Voice unavailable. Guidance is visual only.")
-        }
-        guide(location)
     }
-    private fun guide(location: Location) {
-        val progress = riding ?: return
-        val route = progress.route
-        val cue = progress.update(location.geo().relativeTo(route.origin),location.elapsedRealtimeNanos/1000000)
-            ?: return pauseGuidance("Off route · Stop to replan")
-        if (SystemClock.elapsedRealtime() - savedAt >= 20000) checkpoint()
-        val left = route.length-progress.distance
-        val ahead = (cue.at-progress.distance).coerceAtLeast(0.0)
-        trace.position = progress.distance
-        distance.text = if (left <= 8) "Near destination" else if (ahead <= 5) "Now" else format(ahead)
-        instruction.text = cue.text
-        val speed = if (location.hasSpeed()) "${(location.speed*3.6).roundToInt()} km/h" else "— km/h"
-        info.text = "$speed   ·   ${format(left)} left"
-        val stage = when {
-            ahead <= 50 -> "now"
-            ahead <= 300 -> "soon"
-            else -> return
+    private fun display(state: Guidance?) {
+        if (state == null) {
+            if (currentRide != null) plan()
+            return
         }
-        val key = "${cue.at}:$stage"
-        if (voice && ready && spoken != key) {
-            val prefix = if (stage == "soon") "In ${ahead.roundToInt()} metres. " else ""
-            speech?.speak(prefix+cue.text,TextToSpeech.QUEUE_FLUSH,null,key)
-            spoken = key
+        if (currentRide?.id != state.ride.id) showRide(state.ride)
+        if (state.cue == null) {
+            trace.position = null
+            distance.text = "—"
+            instruction.text = state.status
+            info.text = "Guidance paused"
+            return
         }
-    }
-    private fun checkpoint() {
-        val ride = currentRide ?: return
-        val at = riding?.distance ?: return
-        savedAt = SystemClock.elapsedRealtime()
-        io.execute {
-            runCatching { store.checkpoint(ride,at) }.onFailure {
-                runOnUiThread {
-                    if (currentRide == ride && !recoveryWarning) {
-                        recoveryWarning = true
-                        message("Recovery point unavailable.")
-                    }
-                }
-            }
+        trace.position = state.distance
+        distance.text = when {
+            state.left <= 8 -> "Near destination"
+            state.ahead <= 5 -> "Now"
+            else -> format(state.ahead)
         }
+        instruction.text = state.cue.text
+        info.text = "${state.speed ?: "—"} km/h   ·   ${format(state.left)} left"
     }
     override fun onStart() {
         super.onStart()
         active = true
-        if (tracking) enableGps()
+        RideSession.observer = ::display
+        RideSession.publish()
+        if (tracking && currentRide == null) enableGps()
     }
     override fun onStop() {
         active = false
-        checkpoint()
+        if (RideSession.observer == ::display) RideSession.observer = null
         generation++
         action.isEnabled = true
         action.text = if (tracking) "Find route" else "Use GPS"
@@ -437,7 +411,6 @@ class MainActivity : Activity(), LocationListener {
         super.onStop()
     }
     override fun onDestroy() {
-        speech?.shutdown()
         io.shutdown()
         super.onDestroy()
     }

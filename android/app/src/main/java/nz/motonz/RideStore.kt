@@ -8,7 +8,8 @@ import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONObject
 
-data class Ride(val title: String, val route: Route, val id: String = UUID.randomUUID().toString())
+data class Ride(val title: String, val route: Route, val id: String = UUID.randomUUID().toString(),
+                val options: Options = Options(false,false,true))
 data class Saved(val id: String, val title: String, val valid: Boolean)
 data class Checkpoint(val id: String, val distance: Double)
 
@@ -30,7 +31,8 @@ class RideStore(private val dir: File) {
         .digest(raw.toByteArray()).joinToString("") { (it.toInt() and 255).toString(16).padStart(2,'0') }
     fun save(ride: Ride) {
         val text = JSONObject().put("title",ride.title).put("route",ride.route.source)
-            .put("checksum",checksum(ride.route.source)).put("version",1).toString()
+            .put("bends",ride.options.bends).put("avoidHighways",ride.options.avoidHighways)
+            .put("sealed",ride.options.sealed).put("checksum",checksum(ride.route.source)).put("version",1).toString()
         write(file(ride.id),text)
         check(load(ride.id).route.source == ride.route.source)
     }
@@ -39,7 +41,8 @@ class RideStore(private val dir: File) {
         require(stored.getInt("version") == 1)
         val raw = stored.getString("route")
         require(checksum(raw) == stored.getString("checksum"))
-        return Ride(stored.getString("title"),Route.parse(raw),id)
+        return Ride(stored.getString("title"),Route.parse(raw),id,Options(stored.optBoolean("bends"),
+            stored.optBoolean("avoidHighways"),stored.optBoolean("sealed",true)))
     }
     fun list(): List<Saved> = dir.listFiles().orEmpty().filter { it.extension == "route" }
         .sortedByDescending { it.lastModified() }.map { f ->

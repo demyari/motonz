@@ -1,0 +1,217 @@
+package nz.motonz
+
+import android.app.*
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.*
+import android.media.AudioAttributes
+import android.os.*
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+// Only accessed on the main thread. The activity detaches its observer in onStop.
+// A killed process must recover explicitly from disk with a fresh location.
+object RideSession {
+    var navigator: Navigator? = null
+        private set
+    var observer: ((Guidance?) -> Unit)? = null
+    fun begin(activity: Activity, ride: Ride, at: Double, automatic: Boolean): Boolean {
+        if (navigator != null) return false
+        navigator = Navigator(ride,at,automatic)
+        return try {
+            checkNotNull(activity.startForegroundService(Intent(activity,RideService::class.java)))
+            publish()
+            true
+        } catch (_: RuntimeException) {
+            clear()
+            false
+        }
+    }
+    fun publish() { observer?.invoke(navigator?.state) }
+    fun clear() {
+        navigator = null
+        publish()
+    }
+}
+
+class RideService : Service(), LocationListener {
+    private val main = Handler(Looper.getMainLooper())
+    private val gps by lazy { getSystemService(LocationManager::class.java) }
+    private val notifications by lazy { getSystemService(NotificationManager::class.java) }
+    private val store by lazy { RideStore(File(filesDir,"rides")) }
+    private val network = Executors.newSingleThreadExecutor()
+    private var navigator: Navigator? = null
+    private var speaker: TextToSpeech? = null
+    private val announcer = Announcer()
+    private var ready = false
+    private var lastSaved = 0L
+    private var lastMessage = ""
+    private var lastFix = -1L
+    private var warned = false
+    private val expiry = Runnable { pause("Waiting for a fresh GPS fix") }
+    private fun now() = SystemClock.elapsedRealtime()
+
+    companion object {
+        private const val CHANNEL = "ride"
+        private const val ID = 40
+        const val END = "nz.motonz.END_RIDE"
+        private val disk = Executors.newSingleThreadExecutor()
+    }
+    override fun onBind(intent: Intent?) = null
+
+    private fun notice(text: String): Notification {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(this,0,
+            Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),flags)
+        val end = PendingIntent.getService(this,1,Intent(this,RideService::class.java).setAction(END),flags)
+        val icon = resources.getIdentifier("nav","drawable",packageName)
+        return Notification.Builder(this,CHANNEL).setSmallIcon(icon)
+            .setContentTitle("MotoNZ · Ride active").setContentText(text)
+            .setContentIntent(open).setCategory(Notification.CATEGORY_NAVIGATION)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(true)
+            .setOngoing(true).setShowWhen(false)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this,icon),
+                "End ride",end).build()).build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == END) {
+            if (navigator != null) {
+                disk.execute { runCatching { store.finish() }.onFailure { warn("Couldn’t clear recovery point") } }
+                release()
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (navigator != null) return START_NOT_STICKY
+        try {
+            notifications.createNotificationChannel(NotificationChannel(CHANNEL,"Active rides",NotificationManager.IMPORTANCE_LOW))
+            val notification = notice("Waiting for GPS")
+            if (Build.VERSION.SDK_INT >= 29)
+                startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            else startForeground(ID,notification)
+            navigator = checkNotNull(RideSession.navigator)
+            lastSaved = now()
+            gps.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000L,0f,this)
+            speaker = TextToSpeech(this) { result ->
+                main.post {
+                    val tts = speaker ?: return@post
+                    ready = result == TextToSpeech.SUCCESS && tts.setLanguage(Locale.forLanguageTag("en-NZ")) >= 0
+                    if (ready) {
+                        tts.setAudioAttributes(AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        navigator?.state?.let { speak(it) }
+                    } else warn("English voice unavailable. Visual guidance only.")
+                }
+            }
+        } catch (_: RuntimeException) {
+            warn("Ride could not start. Check location permissions.")
+            release()
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun warn(text: String) {
+        main.post { Toast.makeText(applicationContext,text,Toast.LENGTH_LONG).show() }
+    }
+
+    override fun onLocationChanged(location: Location) {
+        val nav = navigator ?: return
+        val time = location.elapsedRealtimeNanos / 1000000
+        if (time <= lastFix) return
+        lastFix = time
+        val fix = NavFix(Geo(location.latitude,location.longitude),time,
+            if (location.hasAccuracy()) location.accuracy else Float.NaN,
+            if (location.hasSpeed()) (location.speed * 3.6).roundToInt() else null)
+        val token = nav.update(fix,now())
+        main.removeCallbacks(expiry)
+        main.postDelayed(expiry,(6001 - (now()-time)).coerceIn(1L,6001L))
+        render(nav.state)
+        if (nav.state.cue != null && now()-lastSaved >= 20000) persist(nav.state,false)
+        if (token == null) return
+        val old = nav.state.ride
+        network.execute {
+            val replacement = runCatching { Routing.fetch(fix.here,old.route.end,old.options) }.getOrNull()
+            main.post {
+                if (navigator !== nav) return@post
+                if (nav.replace(token,replacement,now())) {
+                    speaker?.stop()
+                    announcer.reset()
+                    persist(nav.state,true)
+                }
+                render(nav.state)
+            }
+        }
+    }
+
+    private fun persist(state: Guidance, save: Boolean) {
+        lastSaved = now()
+        disk.execute {
+            runCatching {
+                if (save) store.save(state.ride)
+                store.checkpoint(state.ride,state.distance)
+            }.onFailure {
+                if (!warned) {
+                    warned = true
+                    warn("Recovery point unavailable.")
+                }
+            }
+        }
+    }
+
+    private fun speak(state: Guidance) {
+        if (!ready || now()-lastFix !in 0..6000) return
+        val text = announcer.prompt(state) ?: return
+        if (speaker?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"turn") == TextToSpeech.ERROR) {
+            ready = false
+            warn("Speech failed. Visual guidance only.")
+        }
+    }
+    private fun render(state: Guidance) {
+        if (state.cue == null) {
+            speaker?.stop()
+            announcer.reset()
+        } else speak(state)
+        val text = state.cue?.text ?: state.status
+        if (text != lastMessage) {
+            lastMessage = text
+            runCatching { notifications.notify(ID,notice(text)) }
+        }
+        RideSession.publish()
+    }
+    private fun pause(reason: String) {
+        val nav = navigator ?: return
+        nav.pause(reason)
+        render(nav.state)
+    }
+    override fun onProviderDisabled(provider: String) = pause("GPS disabled")
+    override fun onProviderEnabled(provider: String) {}
+    @Deprecated("Legacy GPS provider")
+    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+    private fun release() {
+        main.removeCallbacks(expiry)
+        runCatching { gps.removeUpdates(this) }
+        speaker?.stop()
+        speaker?.shutdown()
+        speaker = null
+        ready = false
+        navigator = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        RideSession.clear()
+    }
+    override fun onDestroy() {
+        navigator?.let {
+            persist(it.state,false)
+            release()
+        }
+        network.shutdownNow()
+        super.onDestroy()
+    }
+}

@@ -54,6 +54,7 @@ class Progress(val route: Route, initial: Double = 0.0) {
     private var lastFix = 0L
     private var pending: Double? = null
     private var active = route.next(distance)
+    fun interrupt() { pending = null }
 
     // Keep a cue through the junction until two successive fixes confirm passage.
     fun update(point: Point, time: Long): Cue? {
