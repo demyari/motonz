@@ -1,0 +1,31 @@
+name: Prepare NZ road advisories
+on:
+  push:
+    branches: [android-road-0.6.0]
+    paths: ['android/tools/road_data.py', '.github/workflows/android-data.yml']
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --quiet osmium beautifulsoup4
+      - name: Read NZTA public coordinates
+        run: python3 android/tools/road_data.py cameras
+      - name: Get NZ extract
+        run: |
+          url=https://download.geofabrik.de/australia-oceania/new-zealand-latest.osm.pbf
+          curl -fsSL --retry 3 "$url" -o nz.pbf
+          ls -lh nz.pbf
+      - name: Read road signs
+        run: python3 android/tools/road_data.py signs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nz-road-data
+          path: road-data/
+          if-no-files-found: error
+          retention-days: 30
