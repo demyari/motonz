@@ -77,8 +77,9 @@ object RoadBrief {
         if(current?.cameras==null && !cameraPending && atlas!=null) {
             cameraPending=true
             pool.execute {
-                val sites=route.cameraSites(atlas.cameras)
-                apply { it.copy(cameras=sites) }
+                val notes=route.roadNotes ?: route.notes(atlas.signIndex)
+                route.roadNotes=notes
+                apply { it.copy(cameras=notes.signs.filter{n->n.camera}.map{n->n.at}) }
             }
         }
         if(!online)return

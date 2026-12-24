@@ -604,11 +604,12 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             })
             items.put(mode)
             val glance=CheckBox(host).apply {
-                text="Dim between turns";isChecked=host.prefs.getBoolean("auto",true);setTextColor(ink)
+                text="Black screen between turns";isChecked=host.prefs.getBoolean("auto",true);setTextColor(ink)
                 buttonTintList=android.content.res.ColorStateList.valueOf(fire)
                 setOnCheckedChangeListener{_,v->host.prefs.edit().putBoolean("auto",v).apply()}
             }
             items.put(glance,h=58)
+            items.put(entry("play","Average speed demo","Glenbrook Road · simulation"){dlg.dismiss();host.sectionDemo()})
             items.divider()
             items.put(small("OFFLINE NEW ZEALAND"),top=22)
             items.put(type(map?.let{"Roads updated ${it.date}"} ?: "NZ map unavailable",18,ink,true),top=10)
@@ -616,9 +617,9 @@ class Explore(private val host:MainActivity):ContextWrapper(host){
             items.put(type("Pinch to zoom, drag to explore or hold the map to drop a pin. Searches use the offline NZ index unless you request online results. Distances to places are straight-line estimates.",15,steel),top=12)
             items.put(entry("play","Try a sample ride","Pukekohe to Hamilton · simulation"){dlg.dismiss();host.demo()})
             items.divider()
-            items.put(type("MotoNZ 3D 0.5.0  ·  Test build",16,ink,true),top=20)
+            items.put(type("MotoNZ Road 0.6.0  ·  Test build",16,ink,true),top=20)
             items.put(type("For stationary testing. Coverage varies. GPS runs during active rides until you end the ride. Install an English voice for offline instructions. Rides and recent searches stay on this phone.",14,steel),top=10)
-            items.put(type("© OpenStreetMap contributors · ODbL 1.0 via Geofabrik. Mapzen Terrain Tiles, NASA JPL and NOAA.",13,steel),top=18)
+            items.put(type("© OpenStreetMap contributors · ODbL 1.0 via Geofabrik. Mapzen Terrain Tiles, NASA JPL and NOAA. Camera locations adapted from NZ Transport Agency Waka Kotahi, December 2026. School variable zones © Auckland Transport (2025). Schools and signs are approximate. Follow posted limits.",13,steel),top=18)
         }
     }
     fun close(){jobs.shutdownNow();network.shutdownNow()}

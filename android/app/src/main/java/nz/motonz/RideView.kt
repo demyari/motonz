@@ -143,9 +143,9 @@ private class Legend(ctx:Context):View(ctx) {
             val x=tag.x*width;val y=tag.y*height
             val half=p.measureText(tag.text)/2+6*sc
             if(x<half || x+half>width || (y<58*sc && x+half>width-55*sc))continue
-            p.color=0xb8172936.toInt()
+            p.color=if(tag.camera)0xffffcf73.toInt() else 0xb8172936.toInt()
             c.drawRoundRect(x-half,y-13*sc,x+half,y+5*sc,5*sc,5*sc,p)
-            p.color=0xfff2f7ff.toInt()
+            p.color=if(tag.camera)0xff131b21.toInt() else 0xfff2f7ff.toInt()
             c.drawText(tag.text,x,y,p)
         }
         c.save()
@@ -219,6 +219,18 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
         surface.alpha=.001f
         legend.visibility=GONE
     }
+    private var sleeping=false
+    fun sleep(value:Boolean) {
+        if(value==sleeping)return
+        sleeping=value
+        if(active)Choreographer.getInstance().removeFrameCallback(vsync)
+        active=false
+        ready=false
+        if(!sleeping){
+            shot=shot.copy(seek=shot.seek+1,serial=shot.serial+1)
+            sync()
+        }
+    }
     fun live(d:Double?,kph:Int?) {
         val lost=d==null
         if(!lost && (paused || d!=shot.d || kph!=shot.kph)) {
@@ -234,6 +246,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
         if(jump || !ready || mode==0 || failed || !run)sync() else wake()
     }
     private fun sync() {
+        if(sleeping)return
         val useGL=mode>0 && !failed && !paused
         if(paused)ready=false
         flat.visibility=if(useGL && ready)GONE else VISIBLE
@@ -248,7 +261,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
     }
     private val vsync=object:Choreographer.FrameCallback {
         override fun doFrame(nanos:Long) {
-            if(!attached || !isShown || windowVisibility!=VISIBLE || paused || failed || mode==0 || loop==null){
+            if(sleeping || !attached || !isShown || windowVisibility!=VISIBLE || paused || failed || mode==0 || loop==null){
                 active=false;return
             }
             if(surface.width>0 && surface.height>0)loop?.frame(shot,surface.width,surface.height)
@@ -257,6 +270,7 @@ class RideView(context:Context,private val route:Route):FrameLayout(context),Tex
         }
     }
     private fun wake(){
+        if(sleeping)return
         until=SystemClock.uptimeMillis()+2300
         if(!active && attached && loop!=null && !paused && !failed && mode>0) {
             active=true

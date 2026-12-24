@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 data class NavFix(val here: Geo, val time: Long, val accuracy: Float, val speed: Int?)
 data class Guidance(
     val ride: Ride, val distance: Double, val cue: Cue? = null,
-    val speed: Int? = null, val status: String = "Waiting for GPS"
+    val speed: Int? = null, val status: String = "Waiting for GPS", val zone:ZoneReadout?=null
 ) {
     val ahead get() = ((cue?.at ?: distance) - distance).coerceAtLeast(0.0)
     val left get() = ride.route.length - distance
@@ -52,6 +52,7 @@ class Announcer {
 }
 
 class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
+    private val timer=ZoneClock()
     private var progress = Progress(initial.route, at)
     var acquired=false
         private set
@@ -92,6 +93,7 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
         private set
 
     fun pause(reason: String) {
+        timer.reset()
         latest = null
         gate.reset()
         progress.interrupt()
@@ -113,6 +115,7 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
         }
         val cue = progress.update(point,fix.time)
         if (cue == null) {
+            timer.reset()
             val token = if (automatic && !approaching) gate.miss(fix.time) else null
             state = Guidance(state.ride,progress.distance,status=when {
                 approaching -> "Connecting to your route…"
@@ -130,7 +133,8 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
         gate.reset()
         acquired=true
         approaching=false
-        state = Guidance(state.ride,progress.distance,cue,fix.speed,"On route")
+        val zone=timer.fix(progress.route,progress.route.roadNotes?.sections.orEmpty(),progress.distance,fix.time)
+        state = Guidance(state.ride,progress.distance,cue,fix.speed,"On route",zone)
         return null
     }
 
@@ -168,7 +172,19 @@ class Alerts {
             lastAlert=elapsed
             return text
         }
-        b.camera(s.distance)?.let { d->
+        s.zone?.let { z->
+            val msg=when(z.phase){
+                Phase.APPROACH->"Average speed section ahead."
+                Phase.INSIDE->"In an average speed section. Check posted limits."
+                Phase.EXIT->"End of average speed section."
+            }
+            once("zone${z.section.start}-${z.phase}",msg)?.let{return it}
+        }
+        val notes=b.route.roadNotes
+        for(n in notes?.upcoming(s.distance).orEmpty()) {
+            once("sign${n.at}-${n.kind}","${n.title} ahead.")?.let{return it}
+        }
+        if(notes==null)b.camera(s.distance)?.let { d->
             once("camera$d","Mapped speed camera nearby.")?.let{return it}
         }
         b.event(s.distance,wall)?.let { e->
@@ -185,6 +201,7 @@ class Alerts {
 class GlanceControl {
     private var quietSince:Long?=null
     private var dark=false
+    fun reset(){quietSince=null;dark=false}
     fun dim(now:Long,enabled:Boolean,s:Guidance,alert:Boolean):Boolean {
         if(!enabled || alert || s.cue==null || s.ride.route.track || s.ahead<=650 || (s.speed ?: 0)<8) {
             quietSince=null

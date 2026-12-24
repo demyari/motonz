@@ -61,6 +61,9 @@ private fun <T> JSONArray.items(f:(JSONArray)->T)=List(length()) { f(getJSONArra
 class Atlas(file:File):Closeable {
     private val zip=ZipFile(file)
     fun data(name:String):InputStream? = zip.getEntry(name)?.let { zip.getInputStream(it) }
+    val signIndex by lazy {
+        data("advisories.tsv")?.let{SignIndex.read(it)} ?: SignIndex(cameras.map{Sign(it,"speed")})
+    }
     val stations:List<Station>
     val towns:List<Stop>
     val cameras:List<Geo>

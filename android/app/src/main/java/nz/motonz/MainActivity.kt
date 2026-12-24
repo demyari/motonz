@@ -317,13 +317,19 @@ class MainActivity : Activity(), LocationListener {
             }.show()
     }
 
+    fun sectionDemo() {
+        val map=Maps.atlas ?: return message("Wait for the NZ map to load.")
+        runRequest({map.glenbrookDemo()},"Couldn’t load the Glenbrook demo.") { r->
+            preview(r,(r.roadNotes!!.sections.first().start-85).coerceAtLeast(0.0))
+        }
+    }
     fun demo() {
         val map=Maps.atlas ?: return message("Wait for the NZ map to load.")
         val o=options.copy(offline=true)
         runRequest({
             val from=map.roadPoint(map.towns.first { it.title=="Pukekohe" }.geo,o)
             val to=map.roadPoint(map.towns.first { it.title=="Hamilton" }.geo,o)
-            map.route(from,to,o,emptyList())
+            map.route(from,to,o,emptyList()).apply{roadNotes=notes(map.signIndex)}
         },"Couldn’t load the sample route.") { overview(Ride("Pukekohe to Hamilton · sample",it,options=o),false,null,sample=true) }
     }
 
@@ -332,6 +338,12 @@ class MainActivity : Activity(), LocationListener {
         val panel=column().apply { setBackgroundColor(dark) }
         val dialog=Dialog(this,android.R.style.Theme_Material_NoActionBar)
         val clock=Playback(route,at)
+        val demoClock=ZoneClock()
+        var virtualMs=0.0
+        val advisory=type("",15,Color.WHITE,true).apply {
+            pad(10,6);background=surface(0xff143c40.toInt(),10)
+            visibility=View.GONE
+        }
         val view=RideView(this,route).apply { mode=prefs.getInt("mode",1) }
         val bar=stack(true)
         val title=type("SIMULATION",13,lime,true).apply{letterSpacing=.12f}
@@ -367,6 +379,13 @@ class MainActivity : Activity(), LocationListener {
             view.simulate(d,if(playing)clock.speed else 0.0,playing,jump)
             if(!update)return
             val cue=route.next(d)
+            if(jump)demoClock.reset()
+            val book=route.roadNotes
+            val zone=demoClock.fix(route,book?.sections.orEmpty(),d,virtualMs.toLong())
+            val notice=book?.upcoming(d)?.firstOrNull()
+            val note=zone?.label() ?: notice?.let{"${it.title} · ${format(it.at-d)}"}
+            advisory.visibility=if(note==null)View.GONE else View.VISIBLE
+            advisory.text=note
             val speed=if(playing)"${(clock.speed*3.6).roundToInt()} km/h" else if(view.mode==0)"2D" else modes[view.mode].substringAfter("· ")
             stats.text="$speed    ·    ${format(d)}  /  ${format(route.length)}"
             caption.text=if(route.track)"Follow track" else "${format(cue.at-d)} · ${cue.text}"
@@ -380,7 +399,11 @@ class MainActivity : Activity(), LocationListener {
                 if(!playing || !active || !dialog.isShowing) {
                     playing=false;play.text="Play";show();return
                 }
-                if(last>0)clock.advance((nanos-last)*1e-9)
+                if(last>0) {
+                    val dt=(nanos-last)*1e-9
+                    virtualMs+=dt.coerceIn(0.0,.25)*clock.rate*1000
+                    clock.advance(dt)
+                }
                 last=nanos
                 if(clock.distance>=route.length){
                     playing=false;play.text="Replay";show();return
@@ -418,6 +441,7 @@ class MainActivity : Activity(), LocationListener {
             override fun onStopTrackingTouch(bar:SeekBar){if(resume){playing=true;last=0;ch.postFrameCallback(tick)}}
         })
         panel.put(view,-1,0,1f,top=10)
+        panel.put(advisory,top=5)
         panel.put(stats,top=10)
         panel.put(caption,h=54)
         panel.put(slider,h=36)
@@ -578,6 +602,20 @@ class MainActivity : Activity(), LocationListener {
         panel.add(connected)
         panel.add(label("Remember this choice. While enabled, rounded route points go to Open-Meteo (CC BY 4.0), including during active rides. NZTA uses a national feed. Coverage is incomplete.",13,muted))
         panel.add(brief)
+        panel.put(pill("View cameras and signs","plan",fog){
+            val notes=route.roadNotes
+            if(notes==null)message("Still checking offline data")
+            else {
+                val rows=(notes.signs.map{it.at to it.title}+notes.sections.flatMap{
+                    listOf(it.start to "Average starts · ${it.site.name}",it.end to "Average ends · ${it.site.name}")
+                }).filter{it.first>=offset}.sortedBy{it.first}
+                if(rows.isEmpty())message("No alerts matched. Follow posted signs.")
+                else AlertDialog.Builder(this).setTitle("Tap to preview · From ride start")
+                    .setItems(rows.map{format(it.first)+"   "+it.second}.toTypedArray()){_,i->
+                        preview(route,(rows[i].first-130).coerceAtLeast(0.0))
+                    }.setNegativeButton("Close",null).show()
+            }
+        },top=8)
         refreshBrief()
         val reroute = CheckBox(this).apply {
             setTextColor(ink);buttonTintList=android.content.res.ColorStateList.valueOf(fire)
@@ -668,6 +706,12 @@ class MainActivity : Activity(), LocationListener {
     private fun format(m: Double) = if (m >= 1000) String.format(Locale.US,"%.1f km",m/1000)
         else "${max(0,m.roundToInt())} m"
 
+    fun rideBackground(black:Boolean){
+        val shade=if(black)Color.BLACK else dark
+        root.setBackgroundColor(shade)
+        window.statusBarColor=shade
+        window.navigationBarColor=shade
+    }
     private fun showRide(ride:Ride) {
         stopGps()
         currentRide=ride

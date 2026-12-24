@@ -112,7 +112,7 @@ private class Vehicle(val mode:Int){
     fun close()=parts.values.forEach {it.close()}
 }
 
-data class NameTag(val text:String,val x:Float,val y:Float)
+data class NameTag(val text:String,val x:Float,val y:Float,val camera:Boolean=false)
 data class Layer(val names:List<NameTag>,val degrees:Float,val loaded:Boolean)
 data class Shot(val d:Double,val kph:Int?,val simulation:Boolean,val velocity:Double,
                 val mode:Int,val high:Boolean,val orbit:Double,val zoom:Double,val seek:Int,val serial:Long)
@@ -287,6 +287,15 @@ class RoadGL(private val route:Route,private val labels:(Layer)->Unit) {
             val tags=ArrayList<NameTag>()
             val pt=FloatArray(4)
             val out=FloatArray(4)
+            route.roadNotes?.marker(m.distance)?.let{ (distance,title)->
+                val pole=l.relief.at(route.geo(distance),3.5)
+                pt[0]=pole.x.toFloat();pt[1]=pole.y.toFloat();pt[2]=pole.z.toFloat();pt[3]=1f
+                Matrix.multiplyMV(out,0,vp,0,pt,0)
+                if(out[3] in 9f..420f) {
+                    val x=.5f+.5f*out[0]/out[3];val y=.5f-.5f*out[1]/out[3]
+                    if(x in .19f.. .81f && y in .13f.. .72f)tags.add(NameTag(title,x,y,true))
+                }
+            }
             for(st in l.streets) {
                 if(tags.size>=3)break
                 if(st.name.length !in 3..23 || tags.any{it.text==st.name})continue

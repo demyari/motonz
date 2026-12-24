@@ -76,6 +76,19 @@ class Scene(private val route:Route,private val density:Float) {
         poly(line,0xff102223.toInt(),density*10)
         poly(line,0xffff6737.toInt(),density*5)
         pen.style=Paint.Style.FILL
+        route.roadNotes?.marker(d)?.let{(at,title)->
+            val p=project(route.geo(at).relativeTo(origin))
+            val x=p.x.toFloat();val y=p.y.toFloat()
+            pen.textSize=density*12;pen.textAlign=Paint.Align.CENTER
+            val half=pen.measureText(title)/2+7*density
+            if(x in half..(width-half) && y in 28*density..(cy-34*density).toFloat()){
+                pen.color=0xffffcf73.toInt()
+                c.drawCircle(x,y,5*density,pen)
+                c.drawRoundRect(x-half,y-28*density,x+half,y-6*density,6*density,6*density,pen)
+                pen.color=Color.BLACK
+                c.drawText(title,x,y-13*density,pen)
+            }
+        }
         pen.color=0xff061015.toInt()
         val x=cx.toFloat();val y=cy.toFloat()
         c.drawCircle(x,y,density*23,pen)

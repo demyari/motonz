@@ -15,6 +15,7 @@ data class Geo(val lat: Double, val lon: Double) {
 
 class Route(val source: String, val origin: Geo, val end: Geo, val points: List<Point>, val metres: DoubleArray, val cues: List<Cue>,
     val stages: List<Stage> = emptyList(), val limits: List<Limit> = emptyList(), val track:Boolean=false) {
+    @Volatile var roadNotes:RoadNotes?=null
     val length = metres.last()
     fun next(distance: Double): Cue = cues.firstOrNull { distance <= it.at } ?: cues.last()
 

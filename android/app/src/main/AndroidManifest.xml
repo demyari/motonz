@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
-    <application android:label="MotoNZ 3D" android:icon="@drawable/icon" android:theme="@style/Moto" android:allowBackup="false" android:usesCleartextTraffic="false">
+    <application android:label="MotoNZ Road" android:icon="@drawable/icon" android:theme="@style/Moto" android:allowBackup="false" android:usesCleartextTraffic="false">
         <service android:name=".RideService" android:foregroundServiceType="location" android:exported="false"/>
         <activity android:launchMode="singleTop" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:name="nz.motonz.MainActivity" android:exported="true">
             <intent-filter>

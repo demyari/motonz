@@ -1,10 +1,11 @@
-name: 3D ride checks
+name: MotoNZ Road checks
 on:
   push:
-    branches: [android-motion-0.5.0]
-    paths: ['android/**']
+    branches: [android-road-0.6.0]
+    paths: ['android/**', '.github/workflows/android-ride.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   android:
     if: github.repository == 'demyari/motonz'
@@ -35,6 +36,15 @@ jobs:
           unzip -q MotoNZ-0.3.0.apk assets/nz.zip assets/nz.sha256 -d app/src/main
           cd app/src/main/assets
           echo "$(cat nz.sha256)  nz.zip" | sha256sum -c -
+      - name: Verify and index road advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17722380506/zip" > signs.zip
+          echo 'e4cfa8e5df6f8c61422065c72fd858e408b0b8ff0e5c1c64aa172c67a7cbe91a  signs.zip' | sha256sum -c -
+          unzip -p signs.zip signs.tsv > signs.tsv
+          python3 tools/add_notes.py signs.tsv
       - name: Build and run Android tests
         run: |
           gradle --console plain -Dorg.gradle.jvmargs=-Xmx3g :app:assembleDebug :app:testDebugUnitTest
@@ -46,6 +56,7 @@ jobs:
           for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
               root=xml.parse(f).getroot()
               print(root.attrib["name"],root.attrib["tests"],'tests',root.attrib["failures"],'failures')
+              for out in root.iter("system-out"): print((out.text or "")[:1300])
               for err in root.iter("failure"): print(err.text[:2000])
           PY
       - name: Inspect APK and signing certificate
@@ -54,6 +65,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | sed -n "1,20p"
           unzip -p "$apk" assets/nz.zip | sha256sum
+          sha256sum "$apk"
       - name: Exercise the packaged APK on an Android 15 emulator
         id: ride_check
         timeout-minutes: 9
@@ -95,7 +107,7 @@ jobs:
       - name: Stage verified debug package
         uses: actions/upload-artifact@v4
         with:
-          name: MotoNZ-3D-0.5.0
+          name: MotoNZ-Road-0.6.0
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           compression-level: 0
