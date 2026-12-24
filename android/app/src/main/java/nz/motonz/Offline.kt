@@ -39,7 +39,7 @@ private fun Atlas.snap(q:Geo,o:Options,radius:Double=95.0,place:Boolean=false):S
 
 private class Step(val road:Road,val total:Double,val rank:Double,val previous:Step?)
 private data class Key(val node:Long,val road:Long)
-fun Atlas.path(start:Geo,end:Geo,o:Options,deadline:Long=Long.MAX_VALUE):List<Road> {
+fun Atlas.path(start:Geo,end:Geo,o:Options,deadline:Long=Long.MAX_VALUE,used:UsedRoads?=null):List<Road> {
     val s=snap(start,o)
     val e=snap(end,o)
     require(s.at.distance(start)<35)
@@ -54,7 +54,8 @@ fun Atlas.path(start:Geo,end:Geo,o:Options,deadline:Long=Long.MAX_VALUE):List<Ro
     val seen=HashMap<Key,Double>()
     val entries=e.split().second
     fun push(r:Road,prev:Step?) {
-        val cost=(prev?.total ?: 0.0)+r.cost(o)
+        val reuse=if(used!=null && r.length>12 && used.contains(r.points[r.points.size/2]))1.72 else 1.0
+        val cost=(prev?.total ?: 0.0)+r.cost(o)*reuse
         val key=Key(r.b,r.id)
         if((seen[key] ?: Double.MAX_VALUE)<=cost)return
         seen[key]=cost

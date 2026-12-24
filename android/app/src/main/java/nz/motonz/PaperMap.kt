@@ -232,6 +232,10 @@ class PaperMap(context:Context):View(context) {
     private var scale=.009*d
     private var route:Route?=null
     private var focus:Geo?=null
+    var cursor:Geo?=null
+        set(g){field=g;invalidate()}
+    private val pointer=Paint(Paint.ANTI_ALIAS_FLAG)
+
     private var gps:Geo?=null
     private var frame:Pair<Camera,Bitmap>?=null
     private val ticket=AtomicInteger()
@@ -287,6 +291,13 @@ class PaperMap(context:Context):View(context) {
             val pos=camera().pos(old.centre)
             c.save();c.translate(pos.x.toFloat(),pos.y.toFloat());c.scale(z,z)
             c.drawBitmap(bm,-bm.width/2f,-bm.height/2f,null);c.restore()
+        }
+        cursor?.let {
+            val pt=camera().pos(it)
+            val x=pt.x.toFloat();val y=pt.y.toFloat()
+            pointer.color=ink;c.drawCircle(x,y,10*d,pointer)
+            pointer.color=Color.WHITE;c.drawCircle(x,y,7*d,pointer)
+            pointer.color=fire;c.drawCircle(x,y,4*d,pointer)
         }
     }
     fun zoom(z:Double,x:Float=width/2f,y:Float=height/2f){

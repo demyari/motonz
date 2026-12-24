@@ -49,7 +49,7 @@ def wait_for(label, tap=False, gps=False, timeout=55):
     raise RuntimeError("Timed out waiting for "+label)
 
 print(adb("install","-g","app/build/outputs/apk/debug/app-debug.apk"))
-print(adb("shell","am","start","-W","-n","nz.motonz.road/nz.motonz.MainActivity"))
+print(adb("shell","am","start","-W","-n","nz.motonz.rider/nz.motonz.MainActivity"))
 wait_for("View ride",tap=True)
 def screenshot(name):
     import base64
@@ -59,6 +59,14 @@ def screenshot(name):
     for i in range(0,len(data),3200):
         print("QA-"+name+" "+data[i:i+3200],flush=True)
 
+wait_for("Compare rides",tap=True)
+wait_for("Select Original")
+time.sleep(6)
+screenshot("compare")
+wait_for("Preview here",tap=True)
+wait_for("Play")
+wait_for("Close preview",tap=True)
+wait_for("Close comparison",tap=True)
 wait_for("Preview",tap=True)
 wait_for("Play",tap=True)
 time.sleep(4)
@@ -93,6 +101,12 @@ wait_for("End ride",tap=True,gps=True)
 wait_for("End",tap=True)
 wait_for("View ride")
 wait_for("Map and ride settings",tap=True)
+wait_for("Last ride",tap=True)
+wait_for("Done")
+screenshot("report")
+wait_for("Done",tap=True)
+wait_for("Spoken guidance",tap=True)
+wait_for("Apply",tap=True)
 wait_for("Average speed demo",tap=True)
 wait_for("Play",tap=True)
 time.sleep(15)

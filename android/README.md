@@ -1,8 +1,8 @@
-# MotoNZ Road for Android · 0.6.0
+# MotoNZ Rider for Android · 0.7.0
 
 Native Kotlin app for stationary evaluation on Android 8 or newer. The web version in the repository root is independent.
 
-The test build installs as **MotoNZ Road** (nz.motonz.road) alongside 0.3.x, 0.4.0 and 0.5.0. The previous signing key was unavailable. Keep the older installation to retain its private data. GPX export and import can transfer a track, without turn instructions or saved profiles.
+The test build installs as **MotoNZ Rider** (nz.motonz.rider) alongside earlier test builds. The previous signing key was unavailable. Keep the older installation to retain its private data. GPX export and import can transfer a track, without turn instructions or saved profiles.
 
 ## First run
 
@@ -13,6 +13,16 @@ Allow roughly 200 MB free after installation. The app unpacks the bundled New Ze
 Tap **Search places or addresses** to find streets, house numbers, towns and mapped businesses offline. Try “296A Dominion Road”, “BP Bombay” or “Hunua”. Shortcuts list nearby fuel, cafés and lookouts. Distances use GPS if available or the map centre. Area labels may be estimated from the nearest mapped settlement. Tap a result to show its pin, bookmark it or choose Directions. Press and hold the map to drop a pin. Regional map detail varies with zoom level. Coverage is limited to mapped features in the NZ extract.
 
 In **Plan**, tap the start row to choose a location without GPS. Select a destination, add any stops and choose **Find route**. A destination may snap to a nearby road. Check the endpoint before riding. For a stationary test, grant precise location, then choose **Start ride**. The ride display opens while the phone acquires a fix. Instructions stay paused until a fresh position matches the route. If the start is elsewhere, **Route to start** uses offline roads to add a connecting leg. Check the extra distance and your fuel. For a resumed ride away from the checkpoint, **Replan remaining stops** calculates a new route to the remaining stops. An imported track has no automatic connector. If you are too far from mapped roads, wait near the start instead. The optional **Search online** action sends the query to Android’s geocoder. Selecting online routing sends the start, destination and any stops to the public Valhalla demo service. Use this only for light testing. Arrange suitable service hosting before distribution.
+
+## Compare rides
+
+Open **View ride → Compare rides**. The profile links terrain samples and a bend strip to a moving marker on the offline map. Drag to inspect distance, elevation, mapped speed and approaching turns or advisories. Use **Preview here** or **Most bends** to view a stretch in 3D. The latter chooses a roughly two-kilometre window with pronounced changes in direction away from junctions. Elevation is coarse and climb is an estimate.
+
+On offline road routes the app also tries up to three additional searches, retaining ordered stops and road restrictions. It shows up to two distinct alternatives. Percentage differences estimate how much of a candidate falls outside the original road corridor. Times use map estimates without live traffic. **Use this ride** opens the selected result for review. A displayed fuel comparison assumes a full tank. Enter your actual range, select **Plan all fuel stops**, check every station, then accept or cancel. The planner uses your selected motorcycle’s grade and reserve, assuming a full refill each time. It can miss viable combinations. Rerouting can change reserve margins.
+
+## Guidance and last ride
+
+Turn prompts use current speed to give earlier notice at higher speeds. A second nearby manoeuvre appears below the current instruction. Choose **Map and ride settings → Spoken guidance** to set individual voice categories without hiding visual warnings. After ending navigation open **Last ride** to see GPS coverage and gaps, estimated movement, battery change, route changes and time in black-screen mode. Only the latest summary is retained on the device. It contains no coordinates. Clearing the summary does not delete saved routes.
 
 ## Road alerts and average speed
 

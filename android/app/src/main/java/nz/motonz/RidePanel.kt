@@ -106,6 +106,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
         maxLines=3;ellipsize=android.text.TextUtils.TruncateAt.END
         setAutoSizeTextTypeUniformWithConfiguration(14,23,1,android.util.TypedValue.COMPLEX_UNIT_SP)
     }
+    private val following=host.type("",15,0xff92e2de.toInt(),true).apply{maxLines=2}
     private val weather=host.type("",14,frost,true).clipText()
     private val alert=host.type("",16,night,true).apply {
         pad(10,7);maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
@@ -164,6 +165,7 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
             put(host.stack().apply { put(heading);put(distance,top=2) },0,-2,1f,left=13)
         })
         put(instruction,h=64,top=4)
+        put(following,top=3)
         put(zonePanel,top=5)
         put(alert,top=5)
         put(connect,top=5)
@@ -233,15 +235,17 @@ class RidePanel(val host:MainActivity,val ride:Ride,val end:()->Unit):LinearLayo
         val sky=b?.local(s.distance,now)
         val next=ride.route.limit(s.distance)?.takeIf{live}
         val z=s.zone
+        val second=s.afterTurn()
+        following.visibility=if(second!=null)VISIBLE else GONE
+        following.text=if(second!=null)"Then ${metres(second.at-s.cue!!.at)} · ${second.text}" else ""
         val zoneText=z?.label()
         zonePanel.visibility=if(z==null)GONE else VISIBLE
         zonePanel.text=zoneText
         zonePanel.setTextColor(if(z!=null && z.section.site.limit>0 && (z.average ?: 0.0)>z.section.site.limit)gold else paper)
-        val cautions=notices.take(2).map{"${it.title} · ${metres(it.at-s.distance)}"}+listOfNotNull(
+        val cautions=listOfNotNull(
             camera?.let{"Mapped camera · ${metres(it-s.distance)}"},
-            warning?.warning,
             event?.let{"NZTA · ${metres(it.at-s.distance)} · ${it.text}"}
-        )
+        )+notices.sortedByDescending{it.camera || it.kind=="rail"}.take(2).map{"${it.title} · ${metres(it.at-s.distance)}"}+listOfNotNull(warning?.warning)
         alert.visibility=if(cautions.isEmpty())GONE else VISIBLE
         alert.text=cautions.joinToString("\n")
         val clock=SystemClock.elapsedRealtime()

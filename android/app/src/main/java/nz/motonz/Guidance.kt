@@ -42,12 +42,15 @@ class Announcer {
     fun reset() { last = "" }
     fun prompt(state: Guidance): String? {
         val cue = state.cue ?: return null
-        if (state.distance > cue.at + 4 || state.ahead > 300) return null
-        val near = state.ahead <= 50
+        val mps=(state.speed ?: 0)/3.6
+        if (state.distance > cue.at + 4 || state.ahead > maxOf(300.0,mps*17)) return null
+        val near = state.ahead <= maxOf(50.0,mps*4)
         val key = "${state.ride.id}:${cue.at}:$near"
         if (last == key || !near && last == "${state.ride.id}:${cue.at}:true") return null
         last = key
-        return if (near) cue.text else "In ${state.ahead.roundToInt()} metres. " + cue.text
+        val follow=state.afterTurn()?.takeIf{it.at-cue.at<=150}
+        val then=if(follow==null || !near)"" else ". Then in ${(follow.at-cue.at).roundToInt()} metres, ${follow.text}"
+        return if (near) cue.text+then else "In ${state.ahead.roundToInt()} metres. " + cue.text
     }
 }
 
@@ -162,7 +165,7 @@ class Navigator(initial: Ride, at: Double, private val automatic: Boolean) {
     }
 }
 
-class Alerts {
+class Alerts(val enabled:(String)->Boolean={true}) {
     private val spoken=mutableSetOf<String>()
     private var lastAlert=-60000L
     fun next(s:Guidance,b:Brief?,wall:Long,elapsed:Long):String? {
@@ -172,7 +175,7 @@ class Alerts {
             lastAlert=elapsed
             return text
         }
-        s.zone?.let { z->
+        if(enabled("cameras"))s.zone?.let { z->
             val msg=when(z.phase){
                 Phase.APPROACH->"Average speed section ahead."
                 Phase.INSIDE->"In an average speed section. Check posted limits."
@@ -182,11 +185,13 @@ class Alerts {
         }
         val notes=b.route.roadNotes
         for(n in notes?.upcoming(s.distance).orEmpty()) {
+            if(!enabled(n.group()))continue
             once("sign${n.at}-${n.kind}","${n.title} ahead.")?.let{return it}
         }
-        if(notes==null)b.camera(s.distance)?.let { d->
+        if(notes==null && enabled("cameras"))b.camera(s.distance)?.let { d->
             once("camera$d","Mapped speed camera nearby.")?.let{return it}
         }
+        if(!enabled("events"))return null
         b.event(s.distance,wall)?.let { e->
             once("road${e.at}","Road event reported nearby. Check signs.")?.let{return it}
         }

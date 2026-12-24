@@ -145,11 +145,11 @@ class Atlas(file:File):Closeable {
     }
     fun route(start:Geo,end:Geo,options:Options,via:List<Stop>):Route =
         routeWithin(start,end,options,via,System.nanoTime()+30_000_000_000L)
-    fun routeWithin(start:Geo,end:Geo,options:Options,via:List<Stop>,deadline:Long):Route {
+    fun routeWithin(start:Geo,end:Geo,options:Options,via:List<Stop>,deadline:Long,used:UsedRoads?=null):Route {
         val legs=JSONArray()
         var from=start
         for(stop in via+Stop(end,"Finish")) {
-            val path=path(from,stop.geo,options,deadline)
+            val path=path(from,stop.geo,options,deadline,used)
             legs.put(leg(path))
             from=path.last().points.last()
         }

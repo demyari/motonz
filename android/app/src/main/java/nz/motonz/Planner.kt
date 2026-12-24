@@ -127,3 +127,41 @@ fun Ride.insertFuel(bike:Bike,km:Int,at:Double,choice:Pair<Station,Double>):Ride
     require(gap==null || gap>=stop.end)
     return Ride(title,changed,options=options)
 }
+
+// Offline planning only. Check the routed detour against the reserve after
+// every change. A failed search leaves the caller's route untouched.
+fun Atlas.withRefills(original:Ride,bike:Bike,km:Int,offset:Double,available:List<Station> = stations):Ride {
+    require(original.options.offline && !original.route.track && km in (bike.reserveKm+1)..bike.rangeKm)
+    val deadline=System.nanoTime()+18_000_000_000L
+    var trip=original
+    var from=offset
+    val visited=mutableSetOf<Geo>()
+    while(true) {
+        if(Thread.currentThread().isInterrupted)throw InterruptedException()
+        val r=trip.route
+        val gap=r.fuelGap(bike,km,from) ?: return trip
+        val via=r.stages.dropLast(1).filter{it.end>from+4}
+        require(via.size<15 && System.nanoTime()<deadline)
+        val eligible=available.filter{it.geo !in visited && it.geo.distance(r.geo(from))<gap-from+3500}
+        val choices=r.stationChoices(eligible,bike,km,from)
+        var next:Ride?=null
+        for((station,at) in choices.take(5)){
+            if(System.nanoTime()>=deadline)break
+            val atIndex=via.count{it.end<at}
+            val stops=via.map{it.stop}.toMutableList()
+            stops.add(atIndex,Stop(station.geo,station.title,bike.grade))
+            val rebuilt=try {
+                routeWithin(r.geo(from),r.end,trip.options,stops,deadline)
+            } catch(_:IllegalArgumentException){ continue } catch(_:IllegalStateException){continue}
+            val stop=rebuilt.stages[atIndex]
+            if(stop.stop.geo.distance(station.geo)>80 || stop.stop.grade!=bike.grade)continue
+            val missing=rebuilt.fuelGap(bike,km)
+            if(missing!=null && (missing<stop.end || missing<=gap-from+50))continue
+            next=Ride(original.title,rebuilt,options=original.options)
+            visited.add(station.geo)
+            break
+        }
+        trip=checkNotNull(next){"No verified refill sequence found"}
+        from=.0
+    }
+}

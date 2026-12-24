@@ -1,7 +1,7 @@
-name: MotoNZ Road checks
+name: MotoNZ Rider checks
 on:
   push:
-    branches: [android-road-0.6.0]
+    branches: [android-rider-0.7.0]
     paths: ['android/**', '.github/workflows/android-ride.yml']
 permissions:
   contents: read
@@ -107,7 +107,7 @@ jobs:
       - name: Stage verified debug package
         uses: actions/upload-artifact@v4
         with:
-          name: MotoNZ-Road-0.6.0
+          name: MotoNZ-Rider-0.7.0
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           compression-level: 0

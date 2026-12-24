@@ -6,11 +6,11 @@ android {
     namespace = "nz.motonz"
     compileSdk = 35
     defaultConfig {
-        applicationId = "nz.motonz.road"
+        applicationId = "nz.motonz.rider"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.7.0"
     }
     androidResources { noCompress += "zip" }
     compileOptions {

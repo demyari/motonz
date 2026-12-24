@@ -495,6 +495,11 @@ class MainActivity : Activity(), LocationListener {
         summary.put(type(format(route.length),27,ink,true),0,-2,1f)
         summary.put(pill("Preview","play",ink,paper){ preview(route,offset) },-2,44)
         panel.put(summary,h=60,top=6)
+        if(!sample && resume==null)panel.put(pill("Compare rides","twisty",fog){
+            compareRides(ride,{chosen->
+                dialog.dismiss();overview(chosen,false,null,initialKm)
+            },::preview)
+        },h=47,top=4)
         if(sample) {
             panel.add(label("Preview only · GPS and voice guidance stay off in the simulation.",15,muted))
             displaySheet()
@@ -565,6 +570,34 @@ class MainActivity : Activity(), LocationListener {
                                 if(dialog.isShowing && remaining.text.toString().toIntOrNull()==km){dialog.dismiss();overview(next,false,null,km)}
                             }
                         }.show()
+                }
+            })
+            if(!track && ride.options.offline)panel.add(button("Plan all fuel stops"){
+                val km=remaining.text.toString().toIntOrNull()
+                val atlas=Maps.atlas
+                when{
+                    km==null || km !in 0..bike.rangeKm->message("Enter your current range.")
+                    km<=bike.reserveKm->message("At reserve. Refuel before riding.")
+                    atlas==null->message("Wait for the NZ map to load.")
+                    route.fuelGap(bike,km,offset)==null->message("No extra stop needed by this estimate.")
+                    else->{
+                        estimate.text="Checking road distance and reserve for each refill…"
+                        runRequest({runCatching{atlas.withRefills(ride,bike,km,offset)}.getOrNull()}){next->
+                            if(dialog.isShowing && remaining.text.toString().toIntOrNull()==km){
+                                if(next==null)estimate.text="Couldn’t verify a complete sequence. Try choosing stops individually."
+                                else{
+                                    val lines=next.route.stages.filter{it.stop.grade==bike.grade}.map{
+                                        "${format(it.end)} · ${it.stop.title}"
+                                    }
+                                    checkFuel()
+                                    AlertDialog.Builder(this).setTitle("Review ${bike.grade} RON stops")
+                                        .setMessage(lines.joinToString("\n")+"\n\nAssumes full refills. Confirm hours, fuel grade and access.")
+                                        .setPositiveButton("Use route"){_,_->dialog.dismiss();overview(next,false,null,km)}
+                                        .setNegativeButton("Cancel",null).show()
+                                }
+                            }
+                        }
+                    }
                 }
             })
             if(initialKm!=null)remaining.setText(initialKm.toString())
@@ -707,6 +740,7 @@ class MainActivity : Activity(), LocationListener {
         else "${max(0,m.roundToInt())} m"
 
     fun rideBackground(black:Boolean){
+        RideSession.report?.dim(black,SystemClock.elapsedRealtime())
         val shade=if(black)Color.BLACK else dark
         root.setBackgroundColor(shade)
         window.statusBarColor=shade
@@ -737,7 +771,10 @@ class MainActivity : Activity(), LocationListener {
             if(currentRide!=null){plan();syncGps()}
             return
         }
-        if(currentRide?.id!=state.ride.id) showRide(state.ride)
+        if(currentRide?.id!=state.ride.id) {
+            RideSession.report?.dim(false,SystemClock.elapsedRealtime())
+            showRide(state.ride)
+        }
         dash.bind(state)
     }
     override fun onStart() {
