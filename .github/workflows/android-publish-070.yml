@@ -1,0 +1,42 @@
+name: Publish MotoNZ Rider 0.7.0
+on:
+  push:
+    branches: [android-rider-0.7.0]
+    paths: ['.github/workflows/android-publish-070.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  prerelease:
+    if: github.repository == 'demyari/motonz'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      RUN: '51507945119'
+      SOURCE: '9f04e56cb7526f6265635054e623d56f239e4b5b'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require successful tests on the release revision
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          android_tree() {
+            gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path == "android") | .sha'
+          }
+          TESTED=$(android_tree "$SOURCE")
+          test -n "$TESTED"
+          test "$TESTED" = "$(android_tree "$GITHUB_SHA")"
+      - name: Confirm archive digest and signer and publish the exact tested installer
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17737405923" --jq '.workflow_run.id')" = "$RUN"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17737405923/zip" > installer.zip
+          echo '4ebd7d22c212087ed9a8176b4b9ce4e714a44f5da270449f5c026b9fe6e3e42c  installer.zip' | sha256sum -c -
+          unzip -p installer.zip app-debug.apk > app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app-debug.apk | tee verified.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 3526d5e137e2a66d516006e91b41a285a51907128699d44e1a00b621dd682940' verified.txt
+          echo '422bcf6700281548b2fd00e97e15b3ef139f4657ba60dfe202489a8db67c8793  app-debug.apk' | sha256sum -c -
+          mv app-debug.apk MotoNZ-Rider-0.7.0.apk
+          gh release create android-v0.7.0 MotoNZ-Rider-0.7.0.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title 'MotoNZ Rider 0.7.0 for Android' \
+            --notes 'Android 8+ stationary evaluation build. Installs separately as MotoNZ Rider. Keep your old installation for saved data. Open View ride → Compare rides for interactive elevation, bend and route comparisons. Plan refills with a bike profile, configure voice categories and view GPS coverage in Last ride. Open Map and ride settings → Average speed demo → Play for Glenbrook Road. Use Auto dim → Preview black screen from guidance. Offline routes now include mapped sign alerts and estimated section averages on matched routes. Coverage is incomplete and can include planned sites. Always follow posted signs. No on-road testing or live enforcement status. Map data © OpenStreetMap contributors (ODbL 1.0), Mapzen, camera data adapted from NZ Transport Agency Waka Kotahi, variable school zones from Auckland Transport. [Guide, limitations and sources](https://github.com/demyari/motonz/blob/android-v0.7.0/android/README.md).'
