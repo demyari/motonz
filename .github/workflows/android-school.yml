@@ -1,0 +1,16 @@
+name: Read AT variable school zones
+on:
+  push:
+    branches: [android-road-0.6.0]
+    paths: ['android/tools/school_zones.py']
+permissions:
+  contents: read
+jobs:
+  zones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 android/tools/school_zones.py
